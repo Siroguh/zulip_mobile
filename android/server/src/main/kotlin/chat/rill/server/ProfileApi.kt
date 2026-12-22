@@ -45,17 +45,31 @@ import okhttp3.Request
     @SerialName("avatar_url") val avatar: String? = null,
     @SerialName("email") val apiAddress: String? = null,
 ) {
+    fun value(field: FieldDefinition) = (values?.get(field.id)?.get("value") as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+
     fun profile(definitions: List<FieldDefinition>, people: Map<Long, Person>): Profile {
         val fields = definitions.sortedBy { it.order }.map { field ->
-            val value = values?.get(field.id)?.string("value").orEmpty()
-            val users = if (field.kind == FieldKind.People && value.isNotBlank()) {
-                val ids = runCatching { json.decodeFromString<List<Long>>(value) }.getOrDefault(emptyList())
-                ids.map { people[it] ?: Person(it, "#$it") }
-            } else emptyList()
-            ProfileField(field.id, field.name, field.kind, value, field.hint, field.options(), users, field.editable, field.required, field.summary)
+            val value = value(field)
+            val external = if (field.kind == FieldKind.External) field.customField().spec.takeIf { it.kind == FieldKind.External } else null
+            val ids = if (field.kind == FieldKind.People) value.profileUserIds() else emptyList()
+            // Keep unresolved selections intact for edits, but never offer them as profile links.
+            val users = ids.map { people[it] ?: Person(it, "#$it") }
+            ProfileField(field.id, field.name, field.kind, value, field.hint, field.options(), users, field.editable, field.required, field.summary,
+                external?.provider, external?.pattern.orEmpty(), ids.filterNotTo(mutableSetOf()) { it in people })
         }
         return Profile(Person(id, name), userRole(role, bot == true), active, email, timezone, joined, fields, avatar, bot.accountKind())
     }
+}
+
+private fun String.profileUserIds(): List<Long> {
+    if (isBlank()) return emptyList()
+    val array = runCatching { json.parseToJsonElement(this) }.getOrNull() as? JsonArray ?: return emptyList()
+    return array.map { item ->
+        if (item !is JsonPrimitive || item.isString) return emptyList()
+        val id = item.content.toLongOrNull() ?: return emptyList()
+        if (id <= 0 || item.content != id.toString()) return emptyList()
+        id
+    }.distinct()
 }
 
 @Serializable private class MentionMembers(val members: List<ProfileUser>)
@@ -126,8 +140,11 @@ internal class ProfileApi(private val api: Api) : ProfileClient {
         val user = api.get<UserCard>("users/$segment", mapOf("include_custom_profile_fields" to "true")).user
         if (user.bot == true) return user.profile(emptyList(), emptyMap())
         val fields = api.get<ProfileFields>("realm/profile_fields").fields
-        val users = if (fields.any { it.kind == FieldKind.People && it.id in user.values.orEmpty() })
-            api.get<Members>("users").members.associate { it.id to it.person() } else emptyMap()
+        val referenced = fields.filter { it.kind == FieldKind.People }.flatMapTo(mutableSetOf()) { user.value(it).profileUserIds() }
+        val users = if (referenced.isNotEmpty())
+            api.get<Members>("users").members.filter { it.id in referenced }.groupBy { it.id }.mapNotNull { (id, entries) ->
+                entries.singleOrNull()?.takeIf { it.active && !it.deleted && it.name.isNotBlank() }?.let { id to it.person() }
+            }.toMap() else emptyMap()
         return user.profile(fields, users)
     }
 

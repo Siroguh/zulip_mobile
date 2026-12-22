@@ -138,6 +138,7 @@ sealed interface Change {
     data object OrganizationProfileChanged : Change
     data object IdentityRules : Change
     data object ProfileFields : Change
+    data class ExternalAccounts(val patterns: Map<String, String>) : Change
     data object PushDevices : Change
     data class Linkifiers(val items: List<Linkifier>) : Change
     data class Playgrounds(val items: List<Playground>) : Change

@@ -301,6 +301,7 @@
     <string name="select_date">Select a date</string>
     <string name="done">Done</string>
     <string name="view_profile">View profile</string>
+    <string name="profile_open_website">Open website in browser</string>
     <string name="report_message">Report message</string>
     <string name="collapse_message">Collapse message</string>
     <string name="hide_link_previews">Hide link previews</string>

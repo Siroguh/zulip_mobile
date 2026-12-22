@@ -172,6 +172,7 @@ private class Registration(
     @SerialName("navigation_views") val views: List<ViewWire>? = null,
     @SerialName("realm_linkifiers") val linkifiers: JsonElement? = null,
     @SerialName("realm_playgrounds") val playgrounds: JsonElement? = null,
+    @SerialName("realm_default_external_accounts") val externalAccounts: JsonElement? = null,
     @SerialName("realm_default_code_block_language") val codeDefault: String? = null,
     @SerialName("realm_media_preview_size") val previewSize: JsonElement? = null,
     @SerialName("server_inline_image_preview") val serverImages: JsonElement? = null,
@@ -524,6 +525,7 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.views?.let { add(Change.Views(it.map(ViewWire::view))) }
                 if (queue.level >= 176) queue.linkifiers?.let { add(it.linkifierChange()) }
                 if (queue.level >= 196) queue.playgrounds?.let { add(Change.Playgrounds(it.playgroundList().orEmpty())) }
+                queue.externalAccounts?.let { add(it.externalAccountPatterns()) }
                 queue.codeDefault?.let { add(Change.CodeDefault(it)) }
                 queue.folders?.let { add(Change.Folders(it.ordered(), FolderLimits(queue.folderName, queue.folderDescription, queue.level >= 414))) }
                 queue.muted?.let { add(Change.MutedUsers(it.mapNotNull { user -> user.number("id") }.toSet())) }

@@ -6673,6 +6673,123 @@ class WorkspaceTest {
         assertEquals(AccountField.Password, details.panel.value!!.completed)
     }
 
+    @Test fun `profile references use exact visible IDs and Back reloads the previous person even after a failed lookup`() = runTest {
+        val maya = Person(2, "Maya")
+        val lee = Person(6, "Lee")
+        val hidden = Person(7, "#7")
+        val team = ProfileField(3, "Team", FieldKind.People, "[2,6,7]", people = listOf(maya, lee, hidden), unresolvedPeople = setOf(7L))
+        val site = ProfileField(4, "Site", FieldKind.External, "alex", provider = "directory")
+        var email: String? = "alex@example.org"
+        val reads = mutableListOf<Long>()
+        val client = object : ChatClient by Client() {
+            override suspend fun profile(id: Long): Profile {
+                reads.add(id)
+                return when (id) {
+                    me.id -> Profile(me, fields = listOf(team, site), email = email)
+                    maya.id -> Profile(maya, avatar = "/avatar", fields = listOf(team))
+                    else -> Profile(maya)
+                }
+            }
+        }
+        val profiles = Profiles(client, this)
+        profiles.open(1)
+        advanceUntilIdle()
+        profiles.openPerson(1, team, maya)
+        assertNull(profiles.website(1, site))
+        profiles.apply(setOf(Change.Registered, Change.MutedUsers(setOf(6L)), Change.ExternalAccounts(
+            mapOf("directory" to "https://example.org/%(username)s"))))
+        advanceUntilIdle()
+        assertEquals("https://example.org/alex", profiles.website(1, site)?.url)
+        assertNull(profiles.website(1, site.copy(value = "other")))
+        assertEquals(listOf(maya), profiles.fieldLinks.value!!.people(1, team))
+        profiles.openPerson(1, team, lee)
+        profiles.openPerson(1, team, hidden)
+        profiles.openPerson(1, team, maya.copy(name = "other"))
+        profiles.openPerson(2, team, maya)
+        assertEquals(1L, profiles.state.value?.profile?.person?.id)
+        profiles.openPerson(1, team, maya)
+        advanceUntilIdle()
+        assertEquals(maya, profiles.state.value?.profile?.person)
+        profiles.picture()
+        profiles.back()
+        profiles.muted(emptySet())
+        profiles.openPerson(2, team, lee)
+        advanceUntilIdle()
+        assertEquals(Problem.Forbidden, profiles.state.value?.problem)
+        assertNull(profiles.state.value?.profile)
+        profiles.back()
+        advanceUntilIdle()
+        assertEquals(maya, profiles.state.value?.profile?.person)
+        email = null
+        profiles.back()
+        advanceUntilIdle()
+        assertEquals(client.me, profiles.state.value?.profile?.person)
+        assertNull(profiles.state.value?.profile?.email)
+        assertEquals(listOf(1L, 1L, 2L, 6L, 2L, 1L), reads)
+        profiles.back()
+        assertNull(profiles.state.value)
+    }
+
+    @Test fun `profile websites require current field data and the active registration`() = runTest {
+        val client = Client()
+        val site = ProfileField(4, "Site", FieldKind.External, "alex", provider = "directory")
+        client.fields = listOf(site)
+        client.directory = listOf(client.me)
+        val profiles = Profiles(client, this)
+        val ready = setOf(Change.Registered, Change.MutedUsers(emptySet()))
+        val patterns = Change.ExternalAccounts(mapOf("directory" to "https://example.org/%(username)s"))
+        profiles.apply(ready + patterns)
+        profiles.open(1)
+        advanceUntilIdle()
+        assertNotNull(profiles.website(1, site))
+        val updated = site.copy(value = "alexander")
+        client.fields = listOf(updated)
+        profiles.apply(setOf(Change.ProfileFields))
+        assertNull(profiles.website(1, site))
+        advanceUntilIdle()
+        assertNull(profiles.website(1, site))
+        assertNotNull(profiles.website(1, updated))
+        profiles.apply(setOf(Change.Disconnected))
+        assertNull(profiles.website(1, updated))
+        profiles.apply(ready)
+        advanceUntilIdle()
+        assertNull(profiles.website(1, updated))
+        profiles.apply(setOf(Change.Registered, patterns))
+        advanceUntilIdle()
+        assertNull(profiles.fieldLinks.value)
+    }
+
+    @Test fun `Back mutes and lost access cancel late responses from profile fields`() = runTest {
+        val client = Client()
+        val maya = Person(2, "Maya")
+        val team = ProfileField(3, "Team", FieldKind.People, "[2]", people = listOf(maya))
+        client.fields = listOf(team)
+        client.directory = listOf(client.me, maya)
+        val profiles = Profiles(client, this)
+        profiles.apply(setOf(Change.Registered, Change.MutedUsers(emptySet())))
+        profiles.open(1)
+        advanceUntilIdle()
+        profiles.openPerson(1, team, maya)
+        runCurrent()
+        profiles.back()
+        advanceUntilIdle()
+        assertEquals(client.me, profiles.state.value?.profile?.person)
+        profiles.openPerson(1, team, maya)
+        runCurrent()
+        profiles.muted(setOf(2L))
+        advanceUntilIdle()
+        assertNull(profiles.state.value)
+        profiles.muted(emptySet())
+        profiles.open(1)
+        advanceUntilIdle()
+        profiles.openPerson(1, team, maya)
+        runCurrent()
+        profiles.apply(setOf(Change.AccessDenied, Change.Disconnected))
+        advanceUntilIdle()
+        assertNull(profiles.state.value)
+        assertNull(profiles.fieldLinks.value)
+    }
+
     @Test fun `email visibility revocation wins over a delayed profile lookup and channel navigation`() = runTest {
         val client = object : ChatClient by Client() {
             override suspend fun profile(id: Long): Profile {

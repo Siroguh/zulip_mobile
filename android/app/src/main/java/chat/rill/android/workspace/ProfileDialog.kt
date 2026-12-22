@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.rill.android.R
@@ -28,6 +29,7 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
     val state by profiles.state.collectAsStateWithLifecycle()
     val panel = state ?: return
     val profile = panel.profile
+    val fieldLinks by profiles.fieldLinks.collectAsStateWithLifecycle()
     val groups by store.groups.state.collectAsStateWithLifecycle()
     val membership = groups.profile
     if (membership != null && membership.person.id == profile?.person?.id) {
@@ -82,7 +84,7 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                     val role = if (kind == AccountKind.Bot) UserRole.Bot else profile.role
                     role.label?.let { Text(stringResource(it), style = type.titleSmall) }
                     val summary = profile.summary.takeUnless { muted }.orEmpty()
-                    summary.forEach { SelectionContainer { DetailRow(it.name, it.display) } }
+                    summary.forEach { ProfileFieldRow(person.id, it, fieldLinks, profiles) }
                     if (!muted && (profile.avatar != null || profiles.canChangePicture(profile, pictureSettings))) {
                         TextButton(profiles::picture) { Text(stringResource(R.string.profile_picture)) }
                     }
@@ -129,8 +131,10 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                         val date = remember(profile.joined) { runCatching { OffsetDateTime.parse(profile.joined)
                             .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrNull() }
                         date?.let { DetailRow(stringResource(R.string.profile_joined), it) }
-                        profile.fields.filter { it !in summary && it.display.isNotBlank() }.forEach { DetailRow(it.name, it.display) }
                     } }
+                    if (!muted) profile.fields.filter { it !in summary && !it.empty }.forEach {
+                        ProfileFieldRow(person.id, it, fieldLinks, profiles)
+                    }
                 }
             }
         } }, dismissButton = {
@@ -141,8 +145,50 @@ internal fun ProfileDialog(store: WorkspaceStore, workspace: Workspace, availabi
                 }
             }
         }, confirmButton = { TextButton(profiles::back) {
-            Text(stringResource(R.string.close))
+            Text(stringResource(if (panel.previous.isEmpty()) R.string.close else R.string.back))
         } })
+}
+
+@Composable
+private fun ProfileFieldRow(owner: Long, field: ProfileField, links: ProfileFieldLinks?, profiles: Profiles) {
+    if (field.kind == FieldKind.People) {
+        val people = links?.people(owner, field).orEmpty()
+        if (people.isEmpty()) return
+        Column(Modifier.fillMaxWidth()) {
+            Text(field.name, color = palette.onSurfaceVariant, style = type.labelMedium)
+            for (person in people) {
+                val name = person.displayName()
+                if (person.id == owner) SelectionContainer { Text(name, style = type.bodyLarge) }
+                else Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(R.string.view_profile)) {
+                    profiles.openPerson(owner, field, person)
+                }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.user_identity, name, person.id), Modifier.weight(1f), color = palette.primary, style = type.bodyLarge)
+                    Symbol(R.drawable.ms_chevron_right, color = palette.primary)
+                }
+            }
+        }
+        return
+    }
+    val site = remember(owner, field, links) { links?.website(owner, field) }
+    if (site == null) {
+        SelectionContainer { DetailRow(field.name, field.display) }
+        return
+    }
+    val website = LocalWebsite.current
+    var failed by remember(owner, field, site) { mutableStateOf(false) }
+    Column {
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(R.string.profile_open_website)) {
+            failed = profiles.website(owner, field) != site || !website(site.url)
+        }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(field.name, color = palette.onSurfaceVariant, style = type.labelMedium)
+                SelectionContainer { Text(field.display, style = type.bodyLarge, color = palette.primary) }
+                if (site.url != field.value) Text(site.origin, color = palette.onSurfaceVariant, style = type.bodySmall)
+            }
+            Symbol(R.drawable.ms_open_in_new, color = palette.primary)
+        }
+        if (failed) Text(stringResource(R.string.link_failed), color = palette.error, style = type.bodyMedium)
+    }
 }
 
 @Composable

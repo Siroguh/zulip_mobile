@@ -5,6 +5,14 @@ import kotlinx.serialization.json.*
 
 private const val path = "realm/profile_fields"
 
+internal fun JsonElement.externalAccountPatterns() = Change.ExternalAccounts(buildMap {
+    for ((key, entry) in (this@externalAccountPatterns as? JsonObject).orEmpty()) {
+        if (key.isBlank() || key == "custom" || entry !is JsonObject) continue
+        val pattern = entry["url_pattern"] as? JsonPrimitive ?: continue
+        if (pattern.isString && pattern.content.isNotBlank()) put(key, pattern.content)
+    }
+})
+
 internal fun JsonObject.externalProviders() = buildMap {
     val providers = this@externalProviders["realm_default_external_accounts"] as? JsonObject ?: return@buildMap
     for ((key, value) in providers) {

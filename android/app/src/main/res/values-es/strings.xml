@@ -303,6 +303,7 @@
     <string name="select_date">Seleccionar fecha</string>
     <string name="done">Listo</string>
     <string name="view_profile">Ver perfil</string>
+    <string name="profile_open_website">Abrir sitio web en el navegador</string>
     <string name="report_message">Denunciar mensaje</string>
     <string name="collapse_message">Contraer mensaje</string>
     <string name="hide_link_previews">Ocultar vistas previas de enlaces</string>

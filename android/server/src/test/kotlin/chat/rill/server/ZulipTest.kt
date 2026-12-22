@@ -500,7 +500,7 @@ class ZulipTest {
             server.reply(fixture("profile-fields"))
             val fields = client.customFields()
             assertEquals("/api/v1/realm/profile_fields", server.takeRequest().url.encodedPath)
-            assertEquals(listOf(1L, 2L, 3L, 4L, 5L, 6L), fields.map { it.id })
+            assertEquals((1L..8L).toList(), fields.map { it.id })
             val team = fields[1]
             assertEquals(listOf("ux", "dev"), team.spec.choices.map { it.key })
             suspend fun change(action: FieldChange, method: String, suffix: String, level: Int = 530): String {
@@ -512,7 +512,7 @@ class ZulipTest {
                 assertEquals("/api/v1/realm/profile_fields$suffix", request.url.encodedPath)
                 return java.net.URLDecoder.decode(request.body!!.utf8(), "UTF-8")
             }
-            val account = fields.last()
+            val account = fields.single { it.id == 6L }
             assertEquals("github", account.spec.provider)
             assertEquals("use_for_user_matching=false", change(FieldChange.Write(account, account.spec.copy(matching = false)), "PATCH", "/6"))
             assertEquals("""field_type=7&field_data={"subtype":"gitlab"}""",
@@ -525,7 +525,7 @@ class ZulipTest {
             assertEquals("hint=", change(blank, "PATCH", "/4", 252))
             assertEquals("name=About&hint=&field_data={}&display_in_profile_summary=false&required=false", change(blank, "PATCH", "/4", 251))
             assertEquals("name=About&hint=&field_data={}", change(blank, "PATCH", "/4", 145))
-            assertEquals("order=[6,5,4,3,2,1]", change(FieldChange.Reorder(fields.map { it.id }.reversed()), "PATCH", ""))
+            assertEquals("order=[8,7,6,5,4,3,2,1]", change(FieldChange.Reorder(fields.map { it.id }.reversed()), "PATCH", ""))
             assertEquals("", change(FieldChange.Delete(team), "DELETE", "/2"))
             server.reply(fixture("account-queue"))
             server.reply(fixture("profile-field-events"))
@@ -2596,7 +2596,12 @@ class ZulipTest {
             assertEquals(UserRole.Moderator, profile.role)
             assertEquals("/user_avatars/1/maya.png?v=1", profile.avatar)
             assertEquals("maya@example.org", profile.email)
-            assertEquals(listOf("she/her", "Design", "Lee Patel", "Design systems and accessibility.", "", "pixelmaya"), profile.fields.map { it.display })
+            assertEquals(listOf("she/her", "Design", "Lee Patel, Theo Costa", "Design systems and accessibility.", "", "pixelmaya",
+                "https://example.org/portfolio", "maya+ux"), profile.fields.map { it.display })
+            assertEquals(listOf(6L, 3L), profile.fields.single { it.kind == FieldKind.People }.people.map { it.id })
+            assertEquals("github", profile.fields.single { it.id == 6L }.provider)
+            assertEquals(FieldKind.Link, profile.summary.single().kind)
+            assertEquals("https://example.org/design/%(username)s", profile.fields.single { it.id == 8L }.pattern)
             server.reply(fixture("user-card").replace("\"maya@example.org\"", "null"))
             server.reply(fixture("profile-fields"))
             server.reply(fixture("members"))
@@ -2608,6 +2613,31 @@ class ZulipTest {
             assertEquals(listOf("research"), client.userChannels(2).map { it.name })
             assertEquals("/api/v1/users/2/channels", server.takeRequest().url.encodedPath)
             assertEquals("true", server.takeRequest().url.queryParameter("include_all"))
+        }
+    }
+
+    @Test fun `registration provides built in profile templates and only unique visible people resolve`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("organization-privacy-queue"))
+            server.reply("{}")
+            val patterns = client.changes().first().filterIsInstance<Change.ExternalAccounts>().single().patterns
+            assertEquals("https://github.com/%(username)s", patterns["github"])
+            server.reply(fixture("user-card").replace("[6,3]", "[6,3,6,8,99]"))
+            server.reply(fixture("profile-fields"))
+            server.reply(fixture("members").replace("\"members\":[", "\"members\":[{\"user_id\":3,\"full_name\":\"Other\"},"))
+            val field = client.profile(2).fields.single { it.kind == FieldKind.People }
+            assertEquals(listOf(6L, 3L, 8L, 99L), field.people.map { it.id })
+            assertEquals(setOf(3L, 8L, 99L), field.unresolvedPeople)
+        }
+    }
+
+    @Test fun `people fields reject noninteger or partial ID lists`() {
+        val fields = json.decodeFromString<ProfileFields>(fixture("profile-fields")).fields
+        for (bad in listOf("[6,-1]", "[0]", "[6.0]", "[6e0]", "[\\\"6\\\"]", "[6,null]", "[9223372036854775808]", "6")) {
+            val card = json.decodeFromString<UserCard>(fixture("user-card").replace("[6,3]", bad))
+            val field = card.user.profile(fields, mapOf(6L to Person(6, "Lee"))).fields.single { it.kind == FieldKind.People }
+            assertTrue(field.people.isEmpty())
         }
     }
 

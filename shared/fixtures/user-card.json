@@ -4,5 +4,6 @@
     "timezone":"America/New_York","date_joined":"2025-06-10T09:00:00+00:00",
     "delivery_email":"maya@example.org","email":"user2@demo.example.org",
     "avatar_url":"/user_avatars/1/maya.png?v=1",
-    "profile_data":{"1":{"value":"she/her"},"2":{"value":"ux"},"3":{"value":"[6]"},"4":{"value":"Design systems and accessibility."},"6":{"value":"pixelmaya"}}}
+    "profile_data":{"1":{"value":"she/her"},"2":{"value":"ux"},"3":{"value":"[6,3]"},"4":{"value":"Design systems and accessibility."},"6":{"value":"pixelmaya"},
+      "7":{"value":"https://example.org/portfolio"},"8":{"value":"maya+ux"}}}
 }

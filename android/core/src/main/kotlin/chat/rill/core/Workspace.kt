@@ -772,7 +772,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
         if (chat?.mutedDirect(ids) == true) calls.close()
         if (profiles.subscriptions.state.value?.person?.id in ids) profiles.subscriptions.close()
-        if (profiles.state.value?.linkedId in ids) profiles.close()
+        profiles.muted(ids)
         if (ids != current.mutedUsers) {
             offlineHistory.mutesChanged(ids)
             draftSync.refresh()
@@ -1555,6 +1555,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 directs.apply(setOf(Change.Disconnected))
                 conversationSearch.sync()
                 groups.disconnect()
+                profiles.apply(setOf(Change.Disconnected))
                 playgrounds.apply(setOf(Change.Disconnected))
                 gifs.apply(setOf(Change.Disconnected))
                 pushDevices.close()
@@ -1635,7 +1636,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             gifs.apply(changes)
             composer.apply(changes)
             editTools.apply(changes)
-            profiles.subscriptions.apply(changes)
+            profiles.apply(changes)
             val policy = changes.filterIsInstance<Change.MessageRules>().singleOrNull()?.policy
             val subscriptions = changes.filterIsInstance<Change.Subscriptions>().singleOrNull()
             val directChanged = policy != null && policy.direct != current.messageRules.direct

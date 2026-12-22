@@ -25,7 +25,7 @@ data class Playground(val id: Long, val name: String, val language: String, val 
     }
 }
 
-private fun String.httpsOrigin(): String? {
+internal fun String.httpsOrigin(): String? {
     val uri = runCatching { URI(this) }.getOrNull() ?: return null
     val authority = uri.rawAuthority ?: return null
     if (!uri.scheme.equals("https", true) || uri.host == null || uri.rawUserInfo != null || authority.endsWith(':') ||

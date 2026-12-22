@@ -297,6 +297,10 @@ Depending on the server and field type, you can require a value, restrict who ca
 
 **Account → My profile** shows missing required fields and tells you which ones need an administrator. Summary values appear at the top of the profile. If someone changes a field while you’re editing it, Rill asks you to review the latest profile before saving over their change.
 
+Tap a **Link** or **External account** in a profile or its summary to open an HTTPS page using your browser preference. Rill shows the destination site beside a linked username. Accounts without a usable URL pattern and links containing login credentials stay plain text. Rill sends no Zulip credentials to the browser.
+
+In a **Users** field, tap a name to open that person’s profile in the same organization. Muted, inactive and unavailable people are omitted. **Back** checks the previous profile with Zulip again. In the demo, open Maya Chen’s profile and try **Portfolio**, **GitHub**, **Design directory** or a name under **Collaborators**.
+
 **Account → Organization users** lists people visible to you. Search by name or user ID, filter by role, or choose **All bots** or **My bots**. **Administrators and owners** includes everyone with administrator access. **Show deactivated instead** switches to inactive accounts. Muted users are hidden. Open a row to see its profile; Back restores your filters.
 
 In **People** or **Members**, administrators can choose **Create account**. Review the organization, name and email before creating an active member. From feature level 36, Zulip also checks the administrator’s `can_create_users` permission on submission. Use an invitation if the member should choose their own password. Rill clears both password fields on submission or when the app goes into the background. **Show in directory** uses the returned ID (30+). If the result is uncertain, check the refreshed directory before creating another account.

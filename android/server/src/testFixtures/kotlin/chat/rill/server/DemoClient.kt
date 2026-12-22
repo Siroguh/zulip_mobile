@@ -670,7 +670,10 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
         val updated = profile.copy(fields = profile.fields.map { field ->
             val saved = profileValues[id]?.get(field.id) ?: field
             val value = saved.value.takeUnless { field.kind == FieldKind.Choice && it !in field.options }.orEmpty()
-            field.copy(value = value, people = saved.people.map { users[it.id] ?: it })
+            field.copy(value = value, people = saved.people.map { users[it.id] ?: it },
+                unresolvedPeople = saved.people.mapNotNullTo(mutableSetOf()) { person ->
+                    person.id.takeUnless { accounts[it]?.active == true && accounts[it]?.deleted == false }
+                })
         })
         if (id != me.id) return if (id in deletedPictures) updated.copy(avatar = null) else updated
         return updated.copy(email = "alex@example.org", avatar = avatarPath,
@@ -893,6 +896,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             Change.Reminders(outbox.values.mapNotNull(Delivery::reminderMark).associateBy(ReminderMark::id)),
             Change.Linkifiers(rules),
             Change.Playgrounds(code.sites), Change.CodeDefault(code.defaultTag), gifSource(), previewChange(),
+            organizationQueue.getValue("realm_default_external_accounts").externalAccountPatterns(),
             Change.UploadLimit(uploadLimitMiB),
             Change.EmojiList(custom),
             Change.EmojiPolicy(grant(OrganizationRule.Emoji)),
