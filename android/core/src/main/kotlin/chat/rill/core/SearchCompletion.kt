@@ -11,7 +11,10 @@ sealed interface SearchSource {
 }
 
 data class SearchOption(val label: String, val operand: String, val id: Long? = null, val filter: SearchFilter? = null,
-                        val group: Boolean = false)
+                        val group: Boolean = false) {
+    fun term(operator: String, excluded: Boolean) = Term(operator,
+        if (operator == "channel" || operator == "topic") operand.decodeSearchOperand() else operand, excluded)
+}
 
 private val whitespace = Regex("\\s+")
 internal fun String.suggestionWords() = trim().split(whitespace)
@@ -80,6 +83,21 @@ data class SearchCompletion(val range: Selection, val source: SearchSource, val 
     }
 }
 
+/** Use the same feature gates, topic context and group matching as inline completion. Keep
+ * the name being looked up separate: it may contain spaces, commas or other search syntax. */
+fun Search.filterCompletion(operator: String, excluded: Boolean, participants: List<String>, query: String,
+                            channels: List<Channel>, level: Int): SearchCompletion? {
+    // The server accepts either emails or IDs in a group, never a mixture.
+    if (participants.any { it != "me" && it.toLongOrNull() == null }) return null
+    val prefix = buildString {
+        if (excluded) append('-')
+        append(operator).append(':')
+        if (participants.isNotEmpty()) append(participants.joinToString(",")).append(',')
+    }
+    val input = if (operator == "topic") "$prefix $text" else prefix
+    return Selection(input, prefix.length).searchCompletion(channels, level)?.copy(query = query)
+}
+
 /** Use the same token boundaries as Search, including inside an unfinished quoted operand.
  * Replace only the operand under the cursor, never a later filter or another DM participant. */
 fun Selection.searchCompletion(channels: List<Channel>, level: Int): SearchCompletion? {
@@ -134,6 +152,7 @@ class SearchSuggestions internal constructor(private val client: ChatClient, pri
                                              private val cache: WorkspaceCache = WorkspaceCache()) {
     private val mutable = MutableStateFlow(SearchData())
     val state = mutable.asStateFlow()
+    val knownPeople get() = cache.directory.cached.orEmpty()
     private var request: Job? = null
 
     fun show(source: SearchSource?) {

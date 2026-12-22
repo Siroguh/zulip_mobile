@@ -20,8 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.TextRange
@@ -190,6 +193,10 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (channels) dispatch(Action.FilterChannels(state.channelFilter.copy(query = value?.text.orEmpty())))
     }
     val filtering = filter != null && screen != Screen.Directory
+    val compactSearch = filtering && state.feed != null && with(LocalDensity.current) {
+        val keyboard = WindowInsets.ime.getBottom(this)
+        keyboard > 0 && LocalWindowInfo.current.containerSize.height - keyboard < 320.dp.roundToPx()
+    }
     val canReply = screen is Screen.Thread && !filtering && state.mutesLoaded && !screen.chat.mutedDirect(state.mutedUsers)
     LaunchedEffect(focusVisit, state.visit) {
         if (focusVisit == state.visit && canReply) replyFocus.requestFocus()
@@ -267,7 +274,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().fileDrop(store, state.visit, canDrop,
         choose = screen !is Screen.Thread || filtering || page != null)) {
         if (page != null) LookupHeader(page, store, state, preferences.featureLevel)
-        else Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
+        else if (!compactSearch) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (screen is Screen.Home) {
                 Box {
@@ -314,13 +321,13 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
             Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), refresh)
         }
-        if (screen is Screen.Home) Tabs(screen.tab, dispatch)
+        if (screen is Screen.Home && !compactSearch) Tabs(screen.tab, dispatch)
         if (dismissGuide != null && !filtering && (recent || screen is Screen.Results && screen.inbox || screen == Screen.Timeline())) {
             GuidePrompt(::openGuide, dismissGuide)
         }
         if (recent && !filtering) ViewShortcuts(views, store, counts, stars) { filters() }
         val directIndex by store.directs.index.collectAsStateWithLifecycle()
-        if (direct) {
+        if (direct && !compactSearch) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
                 if (!filtering) TextButton({ dispatch(Action.DirectFeed) }) { Text(stringResource(R.string.direct_feed)) }
                 if (state.mutesLoaded && directIndex.available) TextButton({ store.directs.browse(filter?.text.orEmpty()) }) {
@@ -331,6 +338,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         }
         filter?.let { input ->
             val value = input.text
+            var searchFocused by remember(searchFocus) { mutableStateOf(false) }
             LaunchedEffect(searchFocus) { if (screen !is Screen.Home && screen !is Screen.Topics || value.isEmpty()) searchFocus.requestFocus() }
             val hint = when {
                 searchScope != null -> R.string.search_conversation
@@ -350,7 +358,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
             // Losing focus can emit a final selection change after a link closed Search.
             Field(input, { if (filter != null) updateFilter(it) }, stringResource(hint),
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(searchFocus), icon = R.drawable.ms_search, maxLines = 1,
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(searchFocus)
+                    .onFocusChanged { searchFocused = it.isFocused }, icon = R.drawable.ms_search, maxLines = 1,
                 keyboard = KeyboardOptions(imeAction = if (state.feed != null) ImeAction.Search else ImeAction.Done),
                 actions = KeyboardActions(onSearch = { submit(value) })) {
                 if (screen != Screen.Directory) Tool(R.drawable.ms_close, stringResource(R.string.close)) { back() }
@@ -369,7 +378,6 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (recent) filters()
                     if (link != null) AssistChip(onClick = {
                         updateFilter(null)
                         if (link is ExternalConversation) chooseAccount(link) else store.links.open(link)
@@ -381,16 +389,13 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                             is ExternalConversation -> requireNotNull(link.panel).openLabel
                             else -> R.string.open_link
                         }), style = type.labelMedium) })
+                    SearchFilters(value, searchScope, store, state, preferences.featureLevel, ::updateFilter)
                     if (value.isNotBlank() && searchScope != null) AssistChip(onClick = { submit(value) },
                         label = { Text(stringResource(R.string.search_here), style = type.labelMedium) })
                     if (value.isNotBlank()) AssistChip(onClick = { submit(value, null) },
                         label = { Text(stringResource(R.string.search_all), style = type.labelMedium) })
+                    if (recent) filters()
                     FindConversations(store) { Search(value).terms.firstOrNull { it.operator == "search" }?.operand.orEmpty() }
-                    SearchFilters(preferences.featureLevel, searchScope != null) { prefix ->
-                        val text = if (value.isBlank()) prefix else "${value.trimEnd()} $prefix"
-                        updateFilter(TextFieldValue(text, TextRange(text.length)))
-                        searchFocus.requestFocus()
-                    }
                     for ((label, operator) in buildList {
                         for (choice in listOf(SearchFilter.Starred, SearchFilter.Mentioned, SearchFilter.Unread, SearchFilter.Followed, SearchFilter.Muted)) {
                             if (preferences.featureLevel >= choice.since) add(choice.label to choice.syntax)
@@ -402,7 +407,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                             label = { Text(stringResource(label), style = type.labelMedium) })
                     }
                 }
-                SearchChoices(Selection(value, input.selection.min, input.selection.max), store, state, preferences.featureLevel) { next ->
+                if (searchFocused) SearchChoices(Selection(value, input.selection.min, input.selection.max), store, state, preferences.featureLevel) { next ->
                     updateFilter(TextFieldValue(next.text, TextRange(next.start)))
                     searchFocus.requestFocus()
                 }

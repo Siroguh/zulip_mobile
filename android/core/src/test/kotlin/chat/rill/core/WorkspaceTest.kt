@@ -12295,6 +12295,14 @@ class WorkspaceTest {
         advanceUntilIdle()
         assertEquals(chat, store.state.value.messages.single().conversation)
         assertNull(store.state.value.problem)
+        val shared = store.state.value.screen as Screen.Results
+        val refined = shared.query.editFilter(null, Term("date", "2025-01-31"))
+        client.pageFor = { _, _ -> Page(listOf(Message(12, client.me, first, 0, "hello", true)), true) }
+        store.dispatch(Action.Find(refined.text))
+        advanceUntilIdle()
+        assertEquals(Screen.Results(refined, sharedAudience = setOf(1L, 2L)), store.state.value.screen)
+        assertEquals(Problem.Forbidden, store.state.value.problem)
+        assertTrue(store.state.value.messages.isEmpty())
     }
 
     @Test fun `search links wait for account capabilities and never open muted DMs implicitly`() = runTest {

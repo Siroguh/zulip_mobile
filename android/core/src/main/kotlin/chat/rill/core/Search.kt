@@ -50,10 +50,16 @@ enum class SearchIssue {
     ChoosePerson, MissingOperand, UnsupportedMentions, UnknownOperand, UnsupportedFilter, MixedDestinations,
 }
 
+/** One occurrence in the editable text, before expanding DM lists or adding the conversation scope. */
+class SearchClause internal constructor(val term: Term, internal val range: IntRange)
+
 /** Preserve quoted phrases and unknown prefixes (notably https:) as search text. Keep the
  * conversation structural: its topic may contain quotes or look like a filter itself. */
 data class Search(val text: String, val scope: Conversation? = null) {
-    private val input = buildList {
+    val filters: List<SearchClause>
+    private val input: List<Term>
+    init {
+        val clauses = mutableListOf<SearchClause>()
         val words = mutableListOf<String>()
         for (match in searchToken.findAll(text)) {
             val word = match.value
@@ -66,10 +72,74 @@ data class Search(val text: String, val scope: Conversation? = null) {
                     "is" -> value.removeSurrounding("\"").let { if (it == "private") "dm" else it }
                     else -> value.removeSurrounding("\"")
                 }
-                add(Term(operator, operand, word.startsWith('-')))
+                clauses.add(SearchClause(Term(operator, operand, word.startsWith('-')), match.range))
             } else words += word
         }
-        if (words.isNotEmpty()) add(Term("search", words.joinToString(" ")))
+        filters = clauses
+        input = buildList {
+            clauses.mapTo(this) { it.term }
+            if (words.isNotEmpty()) add(Term("search", words.joinToString(" ")))
+        }
+    }
+
+    /** Splice just this occurrence. Rebuilding from the narrow would lose anchors, spelling,
+     * quoting, keyword order and the distinction between a group and separate exclusions. */
+    fun editFilter(previous: SearchClause?, replacement: Term?): Search {
+        require(previous == null || previous in filters)
+        if (replacement == null) {
+            val range = requireNotNull(previous).range
+            val after = range.last + 1
+            val next = when {
+                after < text.length -> text.removeRange(range.first, after + 1)
+                range.first > 0 -> text.removeRange(range.first - 1, after)
+                else -> ""
+            }
+            return copy(text = next)
+        }
+        if (previous?.term == replacement || previous == null && filters.any { it.term == replacement }) return this
+        val body = when {
+            previous != null && previous.term.copy(negated = replacement.negated) == replacement ->
+                text.substring(previous.range).removePrefix("-")
+            replacement.operator == "channel" || replacement.operator == "topic" ->
+                "${replacement.operator}:${replacement.operand.searchOperand()}"
+            replacement.operand.any(Char::isWhitespace) -> "${replacement.operator}:\"${replacement.operand}\""
+            else -> "${replacement.operator}:${replacement.operand}"
+        }
+        val token = if (replacement.negated) "-$body" else body
+        val target = previous ?: if (replacement.operator in positions) filters.singleOrNull { it.term.operator in positions } else null
+        return copy(text = when {
+            target != null -> text.replaceRange(target.range, token)
+            // An unfinished quote at the end would absorb an appended filter.
+            text.count { it == '"' } % 2 != 0 -> "$token $text"
+            text.isEmpty() || text.last().isWhitespace() -> text + token
+            else -> "$text $token"
+        })
+    }
+
+    /** Like an inline suggestion, leave a separator before the next keyword. */
+    fun resumeTyping(): String = if (filters.lastOrNull()?.range?.last == text.lastIndex) "$text " else text
+
+    fun filterOperators(level: Int, excluded: Boolean) = buildList {
+        if (!excluded && level >= 445) add("date")
+        if (scope == null) {
+            add("channel")
+            add("topic")
+        }
+        add("sender")
+        add("has")
+        add("is")
+        if (level >= 446) add("mentions")
+        if (scope == null) {
+            add("dm")
+            if (level >= 177) add("dm-including")
+            add("channels")
+        }
+        add("in")
+        if (!excluded) {
+            add("id")
+            if (scope == null && level >= 271) add("with")
+            add("near")
+        }
     }
 
     // near and date position a window; neither is a server-side filter.

@@ -1285,7 +1285,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (action.text.isBlank()) return
                 val query = Search(action.text.trim(), action.scope)
                 if (query.issue(preferences.state.value.featureLevel) != null) return
-                val results = Screen.Results(query)
+                // Refining a shared moving search must keep checking its audience on every page.
+                val previous = current.screen as? Screen.Results
+                val audience = previous?.sharedAudience?.takeIf {
+                    query.followsMessage && query.terms.single { it.operator == "with" }.operand.toLong() ==
+                        previous.query.terms.singleOrNull { it.operator == "with" }?.operand?.toLongOrNull()
+                }
+                val results = Screen.Results(query, sharedAudience = audience)
                 if (current.screen is Screen.Results) show(Workspace(screen = results)) else push(results)
             }
             Action.Back -> history.removeLastOrNull()?.let(::show)

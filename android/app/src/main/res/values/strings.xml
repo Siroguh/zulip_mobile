@@ -743,6 +743,15 @@
     <string name="search_here">Search here</string>
     <string name="search_conversation">Search this conversation</string>
     <string name="search_filters">Add filter</string>
+    <string name="message_filters">Message filters</string>
+    <string name="search_filter_count">Message filters (%1$d)</string>
+    <string name="search_filter_value">%1$s: %2$s</string>
+    <string name="search_excluded">Exclude: %1$s</string>
+    <string name="search_exact_dm">DM with exactly these people</string>
+    <string name="search_remove_filter">Remove filter: %1$s</string>
+    <string name="search_replace_anchor">Change starting point: %1$s</string>
+    <string name="search_message_number">Message ID</string>
+    <string name="search_use_topic">Use exact topic: %1$s</string>
     <string name="search_exclude">Exclude matches</string>
     <string name="search_id">Exact message ID</string>
     <string name="search_with">Conversation containing a message</string>

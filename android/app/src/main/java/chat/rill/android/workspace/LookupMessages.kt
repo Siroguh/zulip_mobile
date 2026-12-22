@@ -67,6 +67,9 @@ internal fun LookupHeader(page: LookupPage, store: WorkspaceStore, state: Worksp
             Tool(R.drawable.ms_search, stringResource(R.string.search_all), ::submit)
         }
     }
+    if (input != null) Box(Modifier.padding(horizontal = 16.dp)) {
+        SearchFilters(input.text, null, store, state, level) { search = it }
+    }
     if (issue != null) Text(stringResource(issue.label), Modifier.padding(horizontal = 16.dp), style = type.bodySmall, color = palette.error)
     if (focused && input != null) SearchChoices(Selection(input.text, input.selection.min, input.selection.max), store, state, level) { next ->
         search = TextFieldValue(next.text, TextRange(next.start))

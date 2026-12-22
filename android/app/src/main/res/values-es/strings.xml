@@ -744,6 +744,15 @@
     <string name="search_here">Buscar aquí</string>
     <string name="search_conversation">Buscar en esta conversación</string>
     <string name="search_filters">Añadir filtro</string>
+    <string name="message_filters">Filtros de mensajes</string>
+    <string name="search_filter_count">Filtros de mensajes (%1$d)</string>
+    <string name="search_filter_value">%1$s: %2$s</string>
+    <string name="search_excluded">Excluir: %1$s</string>
+    <string name="search_exact_dm">Mensaje directo solo con estas personas</string>
+    <string name="search_remove_filter">Quitar filtro: %1$s</string>
+    <string name="search_replace_anchor">Cambiar el punto de partida: %1$s</string>
+    <string name="search_message_number">ID del mensaje</string>
+    <string name="search_use_topic">Usar el tema exacto: %1$s</string>
     <string name="search_exclude">Excluir coincidencias</string>
     <string name="search_id">ID exacto del mensaje</string>
     <string name="search_with">Conversación que contiene un mensaje</string>

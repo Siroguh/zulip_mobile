@@ -19,6 +19,27 @@ import java.time.format.FormatStyle
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
+internal fun MessageDatePicker(initial: LocalDate?, close: () -> Unit, choose: (LocalDate) -> Unit) {
+    // The Material picker represents a calendar day as midnight UTC, regardless of zone.
+    val today = LocalDate.now()
+    val end = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    val allowed = remember(end) { object : SelectableDates {
+        override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= end
+    } }
+    val start = initial?.takeIf { it.year >= 1900 && it <= today } ?: today
+    val picker = rememberDatePickerState(initialSelectedDateMillis = start.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        selectableDates = allowed, yearRange = 1900..today.year)
+    val selected = picker.selectedDateMillis
+    DatePickerDialog(onDismissRequest = close, colors = DatePickerDefaults.colors(containerColor = palette.surface),
+        confirmButton = { TextButton({ selected?.let { choose(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) } },
+            enabled = selected != null) { Text(stringResource(R.string.done)) } },
+        dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } }) {
+        DatePicker(picker, modifier = Modifier.verticalScroll(rememberScrollState()),
+            colors = DatePickerDefaults.colors(containerColor = palette.surface))
+    }
+}
+
+@Composable
 internal fun JumpDialog(unread: Boolean, dates: Boolean, close: () -> Unit, dispatch: (Action) -> Unit) {
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
@@ -30,19 +51,7 @@ internal fun JumpDialog(unread: Boolean, dates: Boolean, close: () -> Unit, disp
     }
     fun date(day: LocalDate) = jump(Action.JumpToDate(day.atStartOfDay(zone).toEpochSecond()))
     if (calendar) {
-        // The Material picker represents a calendar day as midnight UTC, regardless of zone.
-        val end = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        val allowed = remember(end) { object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= end
-        } }
-        val picker = rememberDatePickerState(initialSelectedDateMillis = end, selectableDates = allowed, yearRange = 1900..today.year)
-        val selected = picker.selectedDateMillis
-        DatePickerDialog(onDismissRequest = { calendar = false }, colors = DatePickerDefaults.colors(containerColor = palette.surface),
-            confirmButton = { TextButton({ selected?.let { date(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) } },
-                enabled = selected != null) { Text(stringResource(R.string.done)) } },
-            dismissButton = { TextButton({ calendar = false }) { Text(stringResource(R.string.cancel)) } }) {
-            DatePicker(picker, colors = DatePickerDefaults.colors(containerColor = palette.surface))
-        }
+        MessageDatePicker(today, { calendar = false }, ::date)
         return
     }
     AlertDialog(onDismissRequest = close, containerColor = palette.surface,
