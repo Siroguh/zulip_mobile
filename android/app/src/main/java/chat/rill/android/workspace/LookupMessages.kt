@@ -94,6 +94,8 @@ internal fun ColumnScope.LookupMessages(page: LookupPage, lookup: ComposeLookup,
         val leading = if (page.newer) 1 else 0
         val list = rememberLazyListState(if (restored == null) 0 else restored + leading, if (restored == null) 0 else page.returnTo?.offset ?: 0)
         var positioned by remember { mutableStateOf(restored != null) }
+        val ids = remember(messages) { messages.asReversed().map { it.id } }
+        KeepReadingPosition(list, ids, leading, positioned)
         LaunchedEffect(page.anchor, messages) {
             if (!positioned && messages.isNotEmpty()) {
                 val index = page.anchor?.let { id -> messages.binarySearch { id.compareTo(it.id) } } ?: -1

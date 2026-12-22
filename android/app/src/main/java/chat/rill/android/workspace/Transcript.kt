@@ -53,6 +53,25 @@ internal suspend fun LazyListState.showAnchor(index: Int, id: Long?, reverse: Bo
     scrollToItem(index, row.size - layout.viewportEndOffset + layout.afterContentPadding)
 }
 
+/** LazyColumn keeps the first visible key stable on its own. If that key goes
+ * away, retain the next visible message at its old offset, even in reverse layout. */
+@Composable
+internal fun KeepReadingPosition(list: LazyListState, ids: List<Long>, leading: Int, positioned: Boolean) {
+    val previous = remember(list) { mutableStateOf(ids) }
+    SideEffect {
+        val old = previous.value
+        previous.value = ids
+        if (!positioned || ids.isEmpty() || old == ids) return@SideEffect
+        val visible = list.layoutInfo.visibleItemsInfo
+        val first = visible.find { it.index == list.firstVisibleItemIndex }?.key as? Long ?: return@SideEffect
+        if (old.binarySearch(first) < 0) return@SideEffect
+        val (index, offset) = ids.replacementPosition(first) {
+            visible.mapNotNull { row -> (row.key as? Long)?.let { it to row.offset } }
+        } ?: return@SideEffect
+        list.requestScrollToItem(index + leading, offset)
+    }
+}
+
 @Composable
 internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, statuses: Map<Long, UserStatus>, list: LazyListState,
                                     searching: Boolean, expanded: Boolean, lookup: LookupPage?,
@@ -158,6 +177,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sta
         }
     }
     var positioned by remember(state.jump) { mutableStateOf(target == null && state.jump == 0L) }
+    key(state.visit, state.jump) { KeepReadingPosition(list, ids, leading, positioned && !hidden) }
     // LazyColumn retains the offset by message key, provided the new page still
     // contains that row. Track the key independently of automatic read marking.
     LaunchedEffect(list, state.visit, state.newer, positioned, hidden) {

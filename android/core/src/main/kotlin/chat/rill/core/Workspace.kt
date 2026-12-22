@@ -250,6 +250,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private val offline = MutableStateFlow(false)
     val disconnected = offline.asStateFlow()
     private val cache = WorkspaceCache()
+    private val liveQueue get() = cache.queue?.takeIf { (client as? EchoClient)?.echoQueue != null }
     val offlineHistory = OfflineHistory(client, scope, offlineStorage, cache)
     val offlineReplies = OfflineReplies(drafts, { offlineHistory.state.value.copy })
     private val pending = PendingChanges()
@@ -347,11 +348,29 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     private class PageChanges {
         val updates = mutableListOf<MessageUpdate>()
         val content = mutableListOf<ContentChange>()
+        var incomplete = false
+            private set
 
-        fun apply(page: Page, feed: Feed, position: Position): Page {
+        fun receive(batch: List<MessageUpdate>) {
+            updates.addAll(batch)
+            // A successful HTTP edit only supplies a preview. Once a later event
+            // supplies the real HTML (even the original HTML), it wins on replay.
+            if (content.isNotEmpty()) content.removeAll { change -> batch.any {
+                it is MessageUpdate.Delete && change.id in it.ids || it is MessageUpdate.Edit &&
+                    (it.id == change.id || it.move?.ids?.contains(change.id) == true)
+            } }
+        }
+
+        fun apply(page: Page, feed: Feed, position: Position, home: Workspace? = null): Page {
             if (updates.isEmpty() && content.isEmpty()) return page
-            var rows = page.messages.updated(feed, updates, page.newest && position !is Position.Before)
+            var rows = page.messages.updated(feed, updates, page.newest && position !is Position.Before,
+                page.oldest && position !is Position.After, home, boundary = position) { _, _ -> incomplete = true }
+            if (feed.needsDestination(updates)) incomplete = true
+            if (updates.changesTopics() && (position is Position.Before || position is Position.After)) rows = rows.filter {
+                if (position is Position.Before) it.id < position.id else it.id > (position as Position.After).id
+            }
             for (change in content) rows = rows.mapNotNull(change::apply)
+            if (rows.isEmpty() && page.messages.isNotEmpty() && (!page.oldest || !page.newest)) incomplete = true
             return page.copy(messages = rows)
         }
     }
@@ -418,6 +437,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         snapshot.messages.any { it.conversation.key != chat.key }) return@launch
                     links.topics.load { snapshot }
                     val updated = pending.changes.apply(snapshot, feed, position)
+                    if (pending.changes.incomplete) return@launch
                     val page = updated.copy(messages = updated.messages.withChannelPrivacy(current.subscriptions))
                     if (position == Position.FirstUnread) cache.rememberUnread(chat, page, current, revision)
                     else cache.rememberPreview(chat, page, revision)
@@ -451,15 +471,79 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     }
 
     private fun updateCache(updates: List<MessageUpdate>) {
-        previewRequest?.changes?.updates?.addAll(updates)
+        previewRequest?.changes?.receive(updates)
+        val revised = updates.hasRevisions()
+        if (revised) for (index in history.indices) {
+            val previous = history[index]
+            val feed = previous.feed ?: continue
+            val rows = previous.messages.updated(feed, updates, !previous.newer, !previous.more, current.takeIf { previous.isCombined })
+            if (rows !== previous.messages) history[index] = previous.withRevisions(rows)
+        }
         cache.update(updates, current) { visit ->
             if (current.visit == visit) return@update current.problem == null
             val index = history.indexOfLast { it.visit == visit }
             val previous = history.getOrNull(index) ?: return@update false
+            if (revised) return@update true
             val rows = previous.messages.updated(requireNotNull(previous.feed), updates, tail = false)
             if (rows !== previous.messages) history[index] = previous.copy(messages = rows)
             true
         }
+    }
+
+    private fun Workspace.withRevisions(rows: List<Message>): Workspace {
+        val next = copy(messages = rows, more = more && rows.isNotEmpty(), newer = newer && rows.isNotEmpty(),
+            sentId = sentId?.takeUnless { messages.messageById(it) != null && rows.messageById(it) == null },
+            verifiedEmptyDirect = verifiedEmptyDirect && rows.isEmpty())
+        fun surviving(id: Long): Long? = if (next.transcriptMessage(id) != null) id else
+            next.transcriptMessages().let { visible -> visible.lastOrNull { it.id < id }?.id ?: visible.firstOrNull()?.id }
+        if (visit == current.visit) readingMessage = readingMessage?.let(::surviving)
+        return next.copy(feedAnchor = feedAnchor?.let(::surviving))
+    }
+
+    /** A move carries no sender or body for rows outside the local windows. Ask for
+     * just those IDs when an open destination needs them. Never infer a private
+     * destination from the source channel's name or a topic-move notification. */
+    private suspend fun resolveUpdates(batch: Set<Change>): Set<Change> {
+        val change = batch.filterIsInstance<Change.MessageUpdates>().singleOrNull() ?: return batch
+        if (change.items.none { it is MessageUpdate.Edit && it.move != null }) return batch
+        val joined = if (cache.channels && !subscriptionsStale && !batch.affectDirectory()) current.subscriptions else emptyMap()
+        val resolved = change.items.resolveArrivals(joined).resolveMoves(joined) { id ->
+            current.messages.messageById(id) ?: cache.message(id) ?: lookup.state.value?.messages?.messageById(id)
+        }
+        val missing = mutableMapOf<Long, Conversation.Thread>()
+        val feed = current.feed
+        val lookupPage = lookup.state.value
+        for (update in resolved) {
+            if (update is MessageUpdate.Delete) update.ids.forEach(missing::remove)
+            if (update !is MessageUpdate.Edit) continue
+            val move = update.move ?: continue
+            move.ids.forEach(missing::remove)
+            val target = move.destination ?: continue
+            val secondary = (lookupPage?.feed as? Feed.Chat)?.includes(target) == true || previewRequest?.chat?.key == target.key
+            val open = feed is Feed.Chat && feed.includes(target) || feed is Feed.ChannelHistory && feed.includes(target) ||
+                current.isCombined && current.inHome(target) == true
+            if (!open && !secondary) continue
+            for (id in move.ids) if (id !in move.rows && (secondary || pageChanges != null ||
+                (!current.more || id >= (current.messages.firstOrNull()?.id ?: 0L)) &&
+                (!current.newer || id <= (current.messages.lastOrNull()?.id ?: Long.MAX_VALUE)))) missing[id] = target
+        }
+        val extra = if (missing.size in 1..historyPageSize && client.supportsMessageIds) {
+            try {
+                client.messagesById(missing.keys).filter { row ->
+                    val thread = row.conversation as? Conversation.Thread
+                    thread != null && missing[row.id]?.key == thread.key && missing[row.id]?.channel?.name == thread.channel.name
+                }.associateBy { it.id }
+            } catch (_: ChatFailure) { emptyMap() }
+        } else emptyMap()
+        currentCoroutineContext().ensureActive()
+        val hydrated = if (extra.isEmpty()) resolved else resolved.map { update ->
+            if (update !is MessageUpdate.Edit || update.move == null) return@map update
+            val move = update.move
+            val incoming = extra.filter { (id, row) -> id in move.ids && row.conversation.key == move.destination?.key }
+            val rows = incoming.mapNotNull { (id, row) -> update.applyTo(row.withChannelPrivacy(joined))?.let { id to it } }
+            update.copy(move = move.copy(rows = move.rows + rows))
+        }
+        return batch - change + Change.MessageUpdates(hydrated)
     }
 
     private fun confirm(update: MessageUpdate, stars: Int? = current.starCount, unread: UnreadMark? = null) {
@@ -1221,6 +1305,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         var deferredRefresh: Job? = null
         var waitingFor: Job? = null
         var replace = false
+        var deferredSearch: List<MessageUpdate>? = null
         fun refreshHistory(reconcile: Boolean, searchChanges: List<MessageUpdate>?) {
             // A search or mixed batch needs another snapshot. Coalesce those reads
             // behind the current page without suspending the event queue itself.
@@ -1234,17 +1319,23 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             if (waitingFor === page && deferredRefresh?.isActive == true) {
                 replace = replace || reconcile
+                deferredSearch = deferredSearch?.let { prior ->
+                    if (searchChanges != null && prior.size + searchChanges.size <= historyPageSize) prior + searchChanges else null
+                }
                 return
             }
             deferredRefresh?.cancel()
             waitingFor = page
             replace = reconcile
+            deferredSearch = searchChanges?.takeIf { it.size <= historyPageSize }
             val visit = current.visit
             deferredRefresh = launch {
                 page.join()
                 waitingFor = null
+                val candidates = deferredSearch
+                deferredSearch = null
                 if (request === page && current.visit == visit && generation == refreshGeneration && !page.isCancelled)
-                    load(silent = true, reconcile = replace)
+                    load(silent = true, reconcile = replace, searchChanges = candidates?.takeIf { it.hasRevisions() })
             }
         }
         typing.reset()
@@ -1270,7 +1361,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 typing.reset()
                 availability.reset()
             }
-        }.collect { changes ->
+        }.collect { batch ->
+            val changes = resolveUpdates(batch)
             cache.invalidate(changes)
             directs.apply(changes)
             guests.apply(changes)
@@ -1284,6 +1376,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             else if (Change.Registered in changes || Change.Uploads in changes) uploads.invalidate()
             val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
             val arrivals = updates.orEmpty().filterIsInstance<MessageUpdate.New>()
+            val revised = updates.orEmpty().hasRevisions()
             // Delivery is independent of page loading. Release the next send before a
             // slow GET can let a dropped POST response restore an already accepted draft.
             val confirmed = (arrivals + changes.filterIsInstance<Change.Delivered>().map { it.receipt }).filter {
@@ -1299,6 +1392,19 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (outbox.changed(it.updates)) publish()
                 pending.relocated(it.updates)
                 links.topics.apply(it.updates)
+                if (updates == null) {
+                    // A mixed, incomplete batch still revokes access immediately,
+                    // even if the replacement GET fails or returns out of order.
+                    val removed = it.updates.filter { link -> link.deleted || link.channel != null || link.topic != null }
+                        .flatMapTo(mutableSetOf()) { link -> link.ids }
+                    if (removed.isNotEmpty()) {
+                        val evict = listOf(MessageUpdate.Delete(removed))
+                        pending.receive(evict)
+                        pageChanges?.receive(evict)
+                        updateCache(evict)
+                        current = current.withRevisions(current.messages.updated(Feed.Recent, evict, false))
+                    }
+                }
             }
             for (arrival in confirmed) reflectSend(arrival.message.conversation.key, arrival.message.id)
             changes.filterIsInstance<Change.TopicMoves>().forEach { applyMoves(it.moves) }
@@ -1368,16 +1474,14 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             val readFlags = updates?.filterIsInstance<MessageUpdate.Flags>()?.filter { it.flag == MessageUpdate.Flag.Read }
                 ?: changes.filterIsInstance<Change.ReadFlags>().singleOrNull()?.items.orEmpty()
             changes.alertRemoval(readFlags, updates, unreads)?.let(clearAlerts)
-            if (readFlags.isNotEmpty()) {
-                pending.receive(readFlags)
-                if (updates == null) {
-                    pageChanges?.updates?.addAll(readFlags)
-                    updateCache(readFlags)
-                }
+            pending.receive(updates ?: readFlags)
+            if (updates == null && readFlags.isNotEmpty()) {
+                pageChanges?.receive(readFlags)
+                updateCache(readFlags)
             }
             if (Change.Registered in changes || unreads != null || readFlags.isNotEmpty()) {
                 val counts = if (unreads != null) pending.confirmedReads.reconcile(unreads) else current.unreads.takeUnless { Change.Registered in changes }
-                val rows = current.messages.updated(Feed.Recent, readFlags, tail = false)
+                val rows = if (revised) current.messages else current.messages.updated(Feed.Recent, readFlags, tail = false)
                 current = current.copy(unreads = counts, messages = rows)
             }
             val stars = changes.filterIsInstance<Change.StarCount>().singleOrNull()
@@ -1418,22 +1522,40 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             offlineHistory.apply(changes, current)
             val feed = current.feed
-            val incremental = updates != null && feed != null && feed !is Feed.Results && current.problem == null
+            val completeWindow = !current.more && !current.newer
+            var incremental = updates != null && feed != null && (feed !is Feed.Results || current.isCombined && revised) && current.problem == null
             if (updates != null) {
                 val resolved = if (arrivals.isEmpty()) updates else updates.resolveArrivals(current.subscriptions)
-                pageChanges?.updates?.addAll(resolved)
-                val remaining = if (readFlags.isEmpty()) resolved else resolved.filterNot { it is MessageUpdate.Flags && it.flag == MessageUpdate.Flag.Read }
-                pending.receive(remaining)
+                pageChanges?.receive(resolved)
                 updateCache(resolved)
-                if (arrivals.isNotEmpty()) receiveTopics(arrivals)
+                if (arrivals.isNotEmpty() && !updates.changesTopics()) receiveTopics(arrivals)
                 if (!current.newer && current.problem == null) outbox.rendered(arrivals)
-                if (incremental) {
+                if (incremental || revised && feed != null) {
                     // Already applied reads to existing messages above. Replay them in
                     // order when a new message can also be marked read in this batch.
-                    val batch = if (arrivals.isEmpty()) remaining else resolved
-                    val rows = current.messages.updated(requireNotNull(feed), batch, !current.newer)
-                    if (rows !== current.messages) current = current.copy(messages = rows) else publish()
-                    if (arrivals.isNotEmpty()) links.topics.load { Page(arrivals.map { it.message }, false) }
+                    val live = if (arrivals.isEmpty() && !revised && readFlags.isNotEmpty())
+                        resolved.filterNot { it is MessageUpdate.Flags && it.flag == MessageUpdate.Flag.Read } else resolved
+                    val activeFeed = requireNotNull(feed)
+                    val rows = current.messages.updated(activeFeed, live, !current.newer, !current.more,
+                        current.takeIf { it.isCombined }) { _, _ -> incremental = false }
+                    if (revised) {
+                        if (rows.isEmpty() && (current.more || current.newer) || activeFeed.needsDestination(updates) ||
+                            current.isCombined && arrivals.any { current.inHome(it.message.conversation) == null }) incremental = false
+                        if (rows !== current.messages) current = current.withRevisions(rows) else publish()
+                        if (current.screen is Screen.Thread && emptyThreadWindow != rows.isEmpty()) {
+                            emptyThreadWindow = rows.isEmpty()
+                            if (postingUsesTopicList || current.posting == PostingIssue.RepliesOnly) checkPosting()
+                        }
+                        val changed = resolved.mapNotNull { when (it) {
+                            is MessageUpdate.Edit -> it.id
+                            is MessageUpdate.New -> it.message.id
+                            else -> null
+                        } }.distinct().mapNotNull { rows.messageById(it) ?: cache.message(it) }
+                        if (changed.isNotEmpty()) links.topics.load { Page(changed, false) }
+                    } else {
+                        if (rows !== current.messages) current = current.copy(messages = rows) else publish()
+                        if (arrivals.isNotEmpty()) links.topics.load { Page(arrivals.map { it.message }, false) }
+                    }
                 }
             }
             searchSuggestions.apply(changes)
@@ -1452,6 +1574,12 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     return@collect
                 }
             }
+            val inspected = current.inspection
+            if (inspected != null && (revised || changes.any { it is Change.MessageLinks }) &&
+                current.messages.messageById(inspected.id) == null) {
+                if (inspected.edit != null) interruptedEdits[inspected.id] = inspected
+                dispatch(Action.CloseInspection)
+            }
             if (current.topicIssue((current.screen as? Screen.Thread)?.chat) != null) typing.stop()
             stopInvalidEdit()
             // A server-side narrow may gain older messages when a topic becomes visible.
@@ -1459,10 +1587,10 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 it.operator == "in" && it.operand == "home" || it.operator == "is" && it.operand in setOf("muted", "followed")
             } == true
             val topicUrlsChanged = current.feed != null && changes.any { it is Change.Linkifiers }
-            val changed = !incremental && (Change.History in changes || Change.NewMessage in changes) || visibilityChanged || topicUrlsChanged ||
+            val changed = !incremental && (revised || Change.History in changes || Change.NewMessage in changes) || visibilityChanged || topicUrlsChanged ||
                 (current.screen as? Screen.Results)?.inbox == true && (Change.People in changes || unreads != null)
             val relevant = when (current.screen) {
-                is Screen.Topics -> Change.Channels in changes || (updates == null || current.problem != null) && changed
+                is Screen.Topics -> Change.Channels in changes || updates?.changesTopics() == true || (updates == null || current.problem != null) && changed
                 Screen.Directory -> {
                     if (Change.AccessDenied in changes) return@collect
                     if (changes.affectDirectory()) {
@@ -1475,7 +1603,9 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             }
             if (Change.Registered in changes || relevant) {
                 val reset = Change.Registered in changes || Change.Channels in changes || visibilityChanged || topicUrlsChanged
-                refreshHistory(reset || Change.History in changes, updates?.takeIf { !reset && current.screen is Screen.Results })
+                refreshHistory(reset || Change.History in changes, updates?.takeIf {
+                    !reset && current.screen is Screen.Results && (current.messages.isNotEmpty() || !revised || completeWindow)
+                })
             }
         }
     }
@@ -1644,7 +1774,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                                 val added = changed.filter { current.messages.messageById(it.id) == null }
                                 if (added.isNotEmpty()) links.topics.load { Page(added, false) }
                                 val rows = requireNotNull(writes).apply(page, feed, Position.Latest).messages
-                                current = current.copy(messages = rows.withChannelPrivacy(current.subscriptions))
+                                current = current.withRevisions(rows.withChannelPrivacy(current.subscriptions))
                                 stopInvalidEdit()
                                 return@launch
                             }
@@ -1680,7 +1810,13 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                             if (screen is Screen.Results) screen.checkAudience(page, client.me.id, current.mutedUsers)
                             page
                         }
-                        val received = requireNotNull(writes).apply(snapshot, feed, position)
+                        val received = requireNotNull(writes).apply(snapshot, feed, position, current.takeIf { it.isCombined })
+                        if (writes.incomplete && (feed !is Feed.Results || current.isCombined)) {
+                            // The page lost its pagination boundary, or the destination
+                            // needs rows which the event could not supply.
+                            load(pagePosition, silent, reconcile)
+                            return@launch
+                        }
                         val page = received.copy(messages = received.messages.withChannelPrivacy(current.subscriptions))
                         if (position == Position.Latest && page.newest) outbox.reconcile(receipts, page)
                         receive?.invoke(page)
@@ -2054,14 +2190,18 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 ensureActive()
                 if (current.screen !== screen) return@launch
                 submitted = true
+                val queue = liveQueue
                 client.deleteTopic(review.thread)
                 ensureActive()
                 clearAlerts(AlertRemoval(topic = AlertTarget.topic(review.thread.channel.id, review.thread.topic)))
-                cache.invalidateMessages()
-                offlineHistory.apply(setOf(Change.History), current)
+                val live = queue != null && queue === liveQueue
+                if (!live) {
+                    cache.invalidateMessages()
+                    offlineHistory.apply(setOf(Change.History), current)
+                }
                 links.topics.delete(review.thread)
                 if (current.screen === screen) dispatch(Action.Back)
-                else load(silent = true, reconcile = true)
+                else if (!live) load(silent = true, reconcile = true)
             } catch (e: Exception) {
                 ensureActive()
                 if (current.screen === screen) current = current.copy(problem = if (submitted) Problem.TopicDeletion
@@ -2120,10 +2260,16 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     current = current.copy(moving = editor.copy(impact = impact))
                     return@launch
                 }
+                val queue = liveQueue
                 client.move(move)
                 ensureActive()
-                cache.invalidateMessages()
-                offlineHistory.apply(setOf(Change.History), current)
+                // PATCH returns a count, not the IDs. The live queue supplies the
+                // exact selection, including moves that race with other writers.
+                val live = queue != null && queue === liveQueue
+                if (!live) {
+                    cache.invalidateMessages()
+                    offlineHistory.apply(setOf(Change.History), current)
+                }
                 links.topics.move(move)
                 if (move.range != MoveRange.One && thread.key != move.to.key && current.topicMoves[thread.key] == null)
                     applyMoves(listOf(TopicMove(thread.key, move.to.channel.id, move.to.topic, id, move.range)))
@@ -2137,7 +2283,7 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                         }
                         else -> {
                             current = current.copy(moving = null)
-                            load(silent = true, reconcile = true)
+                            if (!live) load(silent = true, reconcile = true)
                         }
                     }
                 }
@@ -2337,23 +2483,30 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 }
                 // A mark-as-read already in flight must not undo the user's explicit unread action.
                 if (change == MessageChange.Unread) reads[id]?.join()
+                val queue = liveQueue
                 client.change(id, change)
                 ensureActive()
                 if (change == MessageChange.Delete) clearAlerts(AlertRemoval(setOf(id)))
                 val stars = pending.confirmedStars(id, current.starCount)
+                val live = content != null && queue != null && queue === liveQueue
+                val preview = content != null && pending.awaiting(content)
                 val confirmed = pending.finish(id)
-                val reload = content != null || updated != null
+                val drained = change == MessageChange.Delete && (current.more || current.newer) && current.messages.singleOrNull()?.id == id
+                val reload = content != null && !live || updated != null || drained
                 if (reload) cache.invalidateMessages()
                 if (confirmed != null) confirm(confirmed, stars, if (change == MessageChange.Unread) UnreadMark(message) else null)
-                if (content != null) {
-                    // Retain the accepted change if reloading the server's HTML fails.
+                if (content != null && preview) {
+                    // Keep the accepted preview until the queue supplies the final HTML.
                     pageChanges?.content?.add(content)
+                    previewRequest?.changes?.content?.add(content)
+                    if (live) cache.accept(content)
                     for (index in history.indices) history[index] = content.apply(history[index])
-                    current = content.apply(current)
+                    val rows = content.apply(current).messages
+                    if (rows !== current.messages) current = current.withRevisions(rows)
                 }
                 if (reload || change is MessageChange.Collapse)
                     offlineHistory.apply(setOf(Change.History), current)
-                if (change == MessageChange.Delete || change is MessageChange.Edit || change is MessageChange.Collapse)
+                if (preview || change is MessageChange.Collapse)
                     links.topics.apply(listOf(LinkUpdate(listOf(id), edited = id, deleted = change == MessageChange.Delete)))
                 // A strike toggles, so never reapply it to a newer snapshot from the event queue.
                 if (updated != null) current = current.copy(messages = current.messages.map {
@@ -2363,14 +2516,15 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                     if (change is MessageChange.Edit && current.inspection == null) editTools.close()
                     if (view?.id == id && current.inspection === view) current = current.copy(inspection = null)
                     if (change == MessageChange.Unread && (screen is Screen.Thread || screen is Screen.Timeline)) leaveUnread()
-                    else if (reload || current.feed is Feed.Results) load(silent = true, reconcile = true,
+                    else if (reload || current.feed is Feed.Results && !live) load(silent = true, reconcile = true,
                         searchChanges = confirmed?.let { listOf(it) })
                 }
             } catch (e: Exception) {
                 ensureActive()
                 val problem = (e as? ChatFailure)?.problem ?: Problem.Server
                 if (change !is MessageChange.Edit) current = current.copy(problem = problem)
-                else if (current.visit == visit && current.inspection == null && !message.conversation.mutedDirect(current.mutedUsers)) {
+                else if (current.visit == visit && current.inspection == null && !message.conversation.mutedDirect(current.mutedUsers) &&
+                    current.transcriptMessage(id)?.conversation?.key == message.conversation.key) {
                     pending.finish(id)
                     current = current.copy(inspection = view, problem = problem)
                 } else interruptedEdits[id] = requireNotNull(view)

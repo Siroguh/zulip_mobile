@@ -1,0 +1,19 @@
+{
+  "events": [
+    {"id":5,"type":"update_message","message_id":114,"message_ids":[114],"user_id":1,"edit_timestamp":1782000005,
+      "rendering_only":false,"stream_id":20,"flags":["read","mentioned","starred","has_alert_word"],
+      "content":"/me **reviews**","rendered_content":"<p><strong>reviews</strong></p>","is_me_message":true},
+    {"id":7,"type":"update_message","message_id":114,"message_ids":[114],"user_id":null,"edit_timestamp":1782000006,
+      "rendering_only":true,"flags":["read","starred"],"content":"/me **reviews**","rendered_content":"<p>Preview</p>"},
+    {"id":8,"type":"update_message","message_id":114,"message_ids":[117,114],"user_id":2,"edit_timestamp":1782000007,
+      "rendering_only":false,"flags":["read","topic_wildcard_mentioned"],"stream_id":20,"orig_subject":"Inbox layout",
+      "new_stream_id":21,"subject":"Review #27","propagate_mode":"change_later",
+      "topic_links":[{"text":"#27","url":"https://issues.example.org/27"}]},
+    {"id":10,"type":"update_message","message_id":117,"message_ids":[117],"user_id":2,"edit_timestamp":1782000008,
+      "rendering_only":false,"flags":[],"stream_id":21,"orig_subject":"Review #27","new_stream_id":20,"propagate_mode":"change_one"},
+    {"id":11,"type":"update_message","message_id":117,"message_ids":[117],"user_id":2,"edit_timestamp":1782000009,
+      "rendering_only":false,"flags":[],"stream_id":20,"orig_subject":"Review #27","subject":"","topic_links":[],"propagate_mode":"change_one"},
+    {"id":12,"type":"delete_message","message_id":118,"message_type":"private"},
+    {"id":14,"type":"delete_message","message_ids":[114,119],"message_type":"stream","stream_id":21,"topic":"Review #27"}
+  ]
+}

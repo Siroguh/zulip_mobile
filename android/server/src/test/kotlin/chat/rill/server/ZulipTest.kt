@@ -4335,7 +4335,52 @@ class ZulipTest {
         assertEquals(Conversation.Thread(Channel(20, "design"), ""), general.message.conversation)
     }
 
-    @Test fun `an edit in the delivery batch requires reloading but still confirms the local send`() = runBlocking {
+    @Test fun `edits previews unsorted moves and both deletion shapes arrive in queue order`() = runBlocking {
+        MockWebServer().use { server ->
+            val client = server.login()
+            server.reply(fixture("queue"))
+            server.reply(fixture("message-revisions"))
+            server.reply("{}")
+            val changes = withTimeout(5_000) { client.changes().take(2).toList().last() }
+            val updates = changes.filterIsInstance<Change.MessageUpdates>().single().items
+            val edit = updates[0] as MessageUpdate.Edit
+            assertEquals("<p><strong>reviews</strong></p>", edit.html)
+            assertTrue(edit.action == true && edit.flags.starred && edit.flags.mentioned && edit.flags.alerted)
+            assertFalse(edit.flags.unread || edit.renderingOnly)
+            val preview = updates[1] as MessageUpdate.Edit
+            assertTrue(preview.renderingOnly)
+            assertNull(preview.action)
+            val moved = updates[2] as MessageUpdate.Edit
+            val move = requireNotNull(moved.move)
+            assertEquals(setOf(114L, 117L), move.ids)
+            assertEquals(21L, move.toChannel)
+            assertEquals("#27", move.urls!!.single().label)
+            assertTrue(moved.flags.wildcardMentioned)
+            assertEquals("Review #27", (updates[3] as MessageUpdate.Edit).move!!.topic)
+            assertEquals("", (updates[4] as MessageUpdate.Edit).move!!.topic)
+            assertEquals(MessageUpdate.Delete(setOf(118L)), updates[5])
+            assertEquals(MessageUpdate.Delete(setOf(114L, 119L)), updates[6])
+            assertEquals(MoveRange.FromHere, changes.filterIsInstance<Change.TopicMoves>().single().moves.single().range)
+        }
+    }
+
+    @Test fun `partial revisions invalidate the whole batch and legacy preview updates keep action status`() {
+        val source = fixture("message-revisions")
+        fun decode(data: String) = json.decodeFromString<Map<String, List<kotlinx.serialization.json.JsonObject>>>(data).getValue("events")
+        val me = Person(1, "Alex")
+        for (invalid in listOf(source.replace("[117,114]", "[117]"), source.replace("[114,119]", "[0,119]"),
+            source.replace("\"orig_subject\"", "\"missing\""), source.replace("\"rendered_content\"", "\"missing\""),
+            source.replace("\"flags\"", "\"missing\""), source.replace("\"new_stream_id\":21", "\"new_stream_id\":null")))
+            assertNull(decode(invalid).messageUpdates(me))
+        val events = decode(source.replace("\"user_id\":null,", "").replace("\"rendering_only\":true,", ""))
+        val preview = events.messageUpdates(me)!!.items[1] as MessageUpdate.Edit
+        assertTrue(preview.renderingOnly)
+        val stars = mutableSetOf<Long>()
+        assertEquals(Change.StarCount(1), stars.updateStars(events.take(2)))
+        assertEquals(Change.StarCount(0), stars.updateStars(events.drop(2)))
+    }
+
+    @Test fun `an incomplete edit in the delivery batch requires reloading but still confirms the local send`() = runBlocking {
         MockWebServer().use { server ->
             val client = server.login()
             server.reply(fixture("queue"))

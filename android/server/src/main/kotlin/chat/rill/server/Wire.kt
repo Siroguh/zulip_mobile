@@ -160,27 +160,27 @@ internal data class WireMessage(
         else -> throw ChatFailure(Problem.Server)
     }
 
-    private fun topicUrls(): List<TopicUrl> {
-        if (type != "stream") return emptyList()
-        val links = (topicLinks ?: subjectLinks) as? JsonArray ?: return emptyList()
-        fun JsonElement?.string() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
-        return links.mapNotNull { item ->
-            if (item is JsonObject) {
-                val label = item["text"].string() ?: return@mapNotNull null
-                item["url"].string()?.let { TopicUrl.parse(subject, label, it) }
-            } else item.string()?.let { TopicUrl.parse(subject, null, it) }
-        }.distinctBy { it.url }
-    }
-
     fun message(me: Person, searching: Boolean = false): Message {
         return Message(id, Person(senderId, senderName), conversation(me), timestamp, content, "read" !in flags,
             starred = "starred" in flags, reactions = reactions.map(WireReaction::reaction), edited = lastEdit != null,
             mentioned = "mentioned" in flags, alerted = "has_alert_word" in flags, collapsed = "collapsed" in flags,
             wildcardMentioned = flags.any { it in wildcardFlags },
             previewsHidden = "hide_link_previews" in flags, widget = widget(), moved = lastMoved != null,
-            action = action, avatar = avatar, topicUrls = topicUrls(),
+            action = action, avatar = avatar,
+            topicUrls = if (type == "stream") topicUrls(subject, topicLinks ?: subjectLinks) else emptyList(),
             match = if (searching && (matchContent != null || matchSubject != null)) SearchMatch(matchContent, matchSubject) else null)
     }
+}
+
+internal fun topicUrls(subject: String, data: JsonElement?): List<TopicUrl> {
+    val links = data as? JsonArray ?: return emptyList()
+    fun JsonElement?.string() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+    return links.mapNotNull { item ->
+        if (item is JsonObject) {
+            val label = item["text"].string() ?: return@mapNotNull null
+            item["url"].string()?.let { TopicUrl.parse(subject, label, it) }
+        } else item.string()?.let { TopicUrl.parse(subject, null, it) }
+    }.distinctBy { it.url }
 }
 
 @Serializable internal data class AlertList(@SerialName("alert_words") val words: List<String>)

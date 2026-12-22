@@ -15,11 +15,17 @@ sealed interface MessageUpdate {
     }
     data class Flags(val ids: Set<Long>, val flag: Flag, val enabled: Boolean, val all: Boolean = false) : MessageUpdate
     data class React(val id: Long, val reaction: Reaction, val add: Boolean) : MessageUpdate
+    data class Delete(val ids: Set<Long>) : MessageUpdate
+    data class Edit(val id: Long, val flags: MessageFlags, val html: String? = null, val action: Boolean? = null,
+                    val renderingOnly: Boolean = false, val move: MessageMoveUpdate? = null) : MessageUpdate {
+        override fun toString() = "Edit(id=$id, renderingOnly=$renderingOnly, moved=${move?.ids?.size})"
+    }
     enum class Flag { Read, Starred, Collapsed, HidePreviews }
 }
 
 internal fun Message.apply(update: MessageUpdate): Message = when (update) {
-    is MessageUpdate.New -> this
+    is MessageUpdate.New, is MessageUpdate.Delete -> this
+    is MessageUpdate.Edit -> update.applyTo(this) ?: this
     is MessageUpdate.Flags -> if (!update.all && id !in update.ids) this else when (update.flag) {
         MessageUpdate.Flag.Read -> withMetadata(unread = !update.enabled)
         MessageUpdate.Flag.Starred -> withMetadata(starred = update.enabled)
@@ -45,6 +51,14 @@ private fun Feed.includes(message: Message) = when (this) {
     is Feed.Results -> false // membership and highlighting belong to the server
 }
 
+internal fun Feed.includes(thread: Conversation.Thread) = when (this) {
+    Feed.Recent -> true
+    Feed.Directs -> false
+    is Feed.ChannelHistory -> thread.channel.id == channel.id
+    is Feed.Chat -> thread.key == conversation.key
+    is Feed.Results -> false
+}
+
 private fun Conversation.parentFeed() = when (this) {
     is Conversation.Direct -> Feed.Directs
     is Conversation.Thread -> Feed.ChannelHistory(channel)
@@ -62,12 +76,36 @@ private class MessageBatch(private val original: List<Message>) {
         return copy
     }
 
-    fun arrive(row: Message) {
+    fun arrive(row: Message, prepend: Boolean = false) {
         val before = rows
         if (before.isEmpty() || row.id > before.last().id) edit(inserting = true).add(row)
-        else if (row.id > before.first().id) {
+        else if (prepend || row.id > before.first().id) {
             val index = before.binarySearchBy(row.id) { it.id }
             if (index < 0) edit(inserting = true).add(-index - 1, row)
+        }
+    }
+
+    fun revise(update: MessageUpdate, oldest: Boolean, newest: Boolean, includes: (Conversation.Thread) -> Boolean,
+               missing: ((Long, Conversation.Thread) -> Unit)? = null, insert: Boolean = true, boundary: Position? = null) {
+        val move = (update as? MessageUpdate.Edit)?.move
+        val ids = when (update) {
+            is MessageUpdate.Delete -> update.ids
+            is MessageUpdate.Edit -> move?.ids ?: setOf(update.id)
+            else -> return metadata(update)
+        }
+        val destination = move?.destination
+        val keep = destination == null || includes(destination)
+        val first = (boundary as? Position.After)?.id ?: original.firstOrNull()?.id ?: Long.MAX_VALUE
+        val last = (boundary as? Position.Before)?.id ?: original.lastOrNull()?.id ?: 0L
+        for (id in ids) {
+            val index = rows.binarySearchBy(id) { it.id }
+            if (index >= 0) {
+                val next = if (keep && update is MessageUpdate.Edit) update.applyTo(rows[index]) else null
+                if (next == null) edit().removeAt(index) else if (next !== rows[index]) edit()[index] = next
+            } else if (insert && destination != null && keep && (oldest || id >= first) && (newest || id <= last)) {
+                val incoming = requireNotNull(move).rows[id]
+                if (incoming != null) arrive(incoming, prepend = true) else missing?.invoke(id, destination)
+            }
         }
     }
 
@@ -80,6 +118,7 @@ private class MessageBatch(private val original: List<Message>) {
         }
         when (update) {
             is MessageUpdate.New -> Unit
+            is MessageUpdate.Edit, is MessageUpdate.Delete -> revise(update, false, false, { true }, insert = false)
             is MessageUpdate.React -> applyAt(rows.binarySearchBy(update.id) { it.id })
             is MessageUpdate.Flags -> {
                 // A few IDs (e.g. the visible unread rows) rarely warrant scanning paged history.
@@ -93,15 +132,26 @@ private class MessageBatch(private val original: List<Message>) {
 
 internal fun List<Message>.withMetadata(update: MessageUpdate) = MessageBatch(this).apply { metadata(update) }.rows
 
-internal fun List<Message>.updated(feed: Feed, updates: List<MessageUpdate>, tail: Boolean): List<Message> {
+internal fun List<Message>.updated(feed: Feed, updates: List<MessageUpdate>, tail: Boolean, oldest: Boolean = false,
+                                   home: Workspace? = null, boundary: Position? = null,
+                                   missing: ((Long, Conversation.Thread) -> Unit)? = null): List<Message> {
     if (updates.isEmpty()) return this
     val batch = MessageBatch(this)
     for (update in updates) {
         if (update is MessageUpdate.New) {
-            if (tail && feed.includes(update.message)) batch.arrive(update.message)
-        } else batch.metadata(update)
+            if (tail && (feed.includes(update.message) || home?.inHome(update.message.conversation) == true)) batch.arrive(update.message)
+        } else if (feed is Feed.Results && home == null) {
+            // The search endpoint determines membership. Update existing hits only.
+            batch.metadata(update)
+        } else batch.revise(update, oldest, tail, { home?.inHome(it) ?: feed.includes(it) }, missing,
+            insert = feed != Feed.Recent, boundary = boundary)
     }
     return batch.rows
+}
+
+internal fun Workspace.inHome(chat: Conversation): Boolean? {
+    if (chat is Conversation.Thread && subscriptions[chat.channel.id]?.channel?.name != chat.channel.name) return null
+    return chat.visibility(policies, subscriptions) != TopicVisibility.Muted
 }
 
 internal fun Set<Change>.affectDestinations() = affectDirectory() || any { it is Change.TopicMoves || it is Change.MutedUsers }
@@ -115,6 +165,7 @@ internal class WorkspaceCache {
     // as all of its rows are current, never a second copy.
     private var pagedVisit: Long? = null
     private val topics = LinkedHashMap<Channel, List<Topic>>(16, .75f, true)
+    private var topicRevision = 0L
     private val topicLookups = mutableMapOf<TopicActivity, Long>()
     val directory = ActivePeople { connected }
     var users: UserIndex? = null
@@ -140,6 +191,7 @@ internal class WorkspaceCache {
         private set
     private val connected get() = queue != null
     val recent: Page? get() = latest(Feed.Recent)
+    fun message(id: Long): Message? = pages.values.firstNotNullOfOrNull { it.messages.messageById(id) }
     fun latest(feed: Feed): Page? = if (connected && feed !is Feed.Results) pages[key(feed)] else null
 
     /** Only for opening the latest window. Direct messages always belong to the user's own history. */
@@ -238,11 +290,7 @@ internal class WorkspaceCache {
 
     /** Keep muted DMs as raw pagination anchors. A missing or renamed channel
      * means we can't determine membership until subscriptions catch up. */
-    private fun Workspace.inHome(message: Message): Boolean? {
-        val chat = message.conversation
-        if (chat is Conversation.Thread && subscriptions[chat.channel.id]?.channel?.name != chat.channel.name) return null
-        return chat.visibility(policies, subscriptions) != TopicVisibility.Muted
-    }
+    private fun Workspace.inHome(message: Message) = inHome(message.conversation)
 
     private fun homePage(state: Workspace, landing: Landing?): Page? {
         val screen = state.screen
@@ -391,11 +439,17 @@ internal class WorkspaceCache {
         }
         if (changes.any { it is Change.Subscriptions }) channels = connected
         val updates = changes.filterIsInstance<Change.MessageUpdates>().singleOrNull()?.items
-        if (changes.any { it is Change.TopicMoves } ||
-            (Change.History in changes || Change.NewMessage in changes) && updates == null) invalidateMessages()
+        if (updates == null && (changes.any { it is Change.TopicMoves } ||
+            Change.History in changes || Change.NewMessage in changes)) invalidateMessages()
+        if (updates?.changesTopics() == true) {
+            // Removing the highest ID doesn't tell us the next highest. Refresh only topic metadata.
+            topics.clear()
+            topicRevision++
+        }
         // A count from before a missed event may remain visible, but cannot select an anchor.
         if (changes.any { it is Change.ReadFlags } || updates.orEmpty().any {
-                it is MessageUpdate.New && it.message.unread || it is MessageUpdate.Flags && it.flag == MessageUpdate.Flag.Read
+                it is MessageUpdate.Edit || it is MessageUpdate.Delete || it is MessageUpdate.New && it.message.unread ||
+                    it is MessageUpdate.Flags && it.flag == MessageUpdate.Flag.Read
             }) unreadSnapshot = false
         changes.filterIsInstance<Change.Unreads>().singleOrNull()?.let { unreadSnapshot = connected && !it.incomplete }
     }
@@ -565,16 +619,31 @@ internal class WorkspaceCache {
 
     fun cachedTopics(channel: Channel): List<Topic>? = topics[channel]
 
+    fun accept(change: ContentChange) {
+        pages.replaceAll { _, page ->
+            val rows = page.messages.replacing(change.id, change::apply)
+            if (rows === page.messages) page else page.copy(messages = rows)
+        }
+        pages.entries.removeAll { (id, page) ->
+            val invalid = page.messages.isEmpty() && (!page.oldest || !page.newest || id.startsWith("dm:")) ||
+                page.anchor != null && page.messages.messageById(page.anchor) == null
+            if (invalid) prefetched.remove(id)
+            invalid
+        }
+        trim()
+    }
+
     /** For choosing a destination or completing a name. Permission checks use the server directly. */
     suspend fun lookupTopics(channel: Channel, client: ChatClient, retry: Boolean = true): List<Topic> {
         cachedTopics(channel)?.let { return it }
         val started = revision
+        val topicStart = topicRevision
         val activity = TopicActivity()
         topicLookups[activity] = channel.id
         try {
             val rows = client.topics(channel)
             currentCoroutineContext().ensureActive()
-            if (started != revision) {
+            if (started != revision || topicStart != topicRevision) {
                 if (!connected) throw ChatFailure(Problem.Network)
                 if (!retry) throw ChatFailure(Problem.Server)
                 return lookupTopics(channel, client, retry = false)
@@ -606,6 +675,37 @@ internal class WorkspaceCache {
             if (updates.any { it is MessageUpdate.New } || updatePaged?.invoke(visit) != true) pagedVisit = null
         }
         if (pages.isEmpty()) return
+        if (updates.hasRevisions()) {
+            val invalid = mutableSetOf<String>()
+            pages.replaceAll { id, page ->
+                val batch = MessageBatch(page.messages)
+                fun includes(chat: Conversation): Boolean = when (id) {
+                    combinedKey -> state?.inHome(chat) ?: run { invalid.add(id); false }
+                    else -> id == key(Feed.Recent) || id == key(chat.parentFeed()) || id == chat.key || id == unreadKey(chat)
+                }
+                for (update in updates) {
+                    if (update is MessageUpdate.Edit && update.move != null && update.move.destination == null &&
+                        (id == combinedKey || id == key(Feed.Recent) || id == "channel:${update.move.toChannel}" ||
+                            id.removePrefix("unread:") == topicKey(update.move.toChannel, update.move.topic))) invalid.add(id)
+                    if (update is MessageUpdate.New) {
+                        if (page.newest && includes(update.message.conversation)) batch.arrive(update.message)
+                    } else batch.revise(update, page.oldest, page.newest, ::includes,
+                        missing = { _, _ -> invalid.add(id) }, insert = id != key(Feed.Recent))
+                }
+                val rows = batch.rows
+                if (rows.isEmpty() && (!page.oldest || !page.newest || id.startsWith("dm:") && page.messages.isNotEmpty()) ||
+                    page.anchor != null && rows.messageById(page.anchor) == null)
+                    invalid.add(id)
+                when {
+                    rows === page.messages -> page
+                    rows.size > windowLimit -> page.copy(messages = rows.takeLast(windowLimit), oldest = false, historyLimited = false)
+                    else -> page.copy(messages = rows)
+                }
+            }
+            invalid.forEach { pages.remove(it); prefetched.remove(it) }
+            trim()
+            return
+        }
         if (updates.none { it is MessageUpdate.New }) {
             pages.replaceAll { _, page ->
                 val rows = page.messages.updated(Feed.Recent, updates, tail = false)

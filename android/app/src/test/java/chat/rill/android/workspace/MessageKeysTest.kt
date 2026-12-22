@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MessageKeysTest {
+    @Test fun `a missing reading key keeps a visible neighbor at its offset or picks the closest older row`() {
+        val ids = listOf(10L, 15L, 25L, 40L)
+        assertNull(ids.replacementPosition(25) { error("stable key") })
+        assertEquals(2 to -48, ids.replacementPosition(30) { listOf(30L to -6, 20L to 12, 15L to 48) })
+        assertEquals(1 to 0, ids.replacementPosition(30) { emptyList() })
+        assertEquals(3 to 0, ids.replacementPosition(5) { emptyList() })
+        assertEquals(0 to 0, ids.replacementPosition(45) { emptyList() })
+        assertNull(emptyList<Long>().replacementPosition(10) { emptyList() })
+    }
+
     @Test fun `focus skips muted and stale rows and uses the full window for scroll offsets`() {
         val ids = listOf(10L, 15L, 20L, 25L, 30L, 40L)
         val order = listOf(10L, 20L, 30L, 40L)

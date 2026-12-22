@@ -37,6 +37,23 @@ class DemoTopicsTest {
         assertNull(demo.echoQueue)
     }
 
+    @Test fun `demo edits and topic deletion deliver the same revision types as the queue`() = runBlocking {
+        val target = inbox.copy(topic = "Review")
+        val id = demo.send(target, "before")
+        suspend fun revision(write: suspend () -> Unit): MessageUpdate {
+            val live = async(start = CoroutineStart.UNDISPATCHED) {
+                demo.changes().first { changes -> changes.any { it is Change.MessageUpdates } }
+            }
+            write()
+            return withTimeout(2000) { live.await() }.filterIsInstance<Change.MessageUpdates>().single().items.single()
+        }
+        val edit = revision { demo.change(id, MessageChange.Edit("before", "after")) } as MessageUpdate.Edit
+        assertEquals(id, edit.id)
+        assertEquals(demo.messages(Feed.Chat(target)).messages.single().html, edit.html)
+        val next = demo.send(target, "second")
+        assertEquals(MessageUpdate.Delete(setOf(id, next)), revision { demo.deleteTopic(target) })
+    }
+
     @Test fun `starting a topic requires no prior history or explicit setting and takes priority over unmuting`() = runBlocking {
         val design = demo.subscriptions().single { it.channel == inbox.channel }
         demo.updateOptions(design, design.options.copy(muted = true))

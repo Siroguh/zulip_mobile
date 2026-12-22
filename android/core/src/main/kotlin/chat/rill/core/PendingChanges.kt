@@ -34,6 +34,7 @@ internal class PendingChanges {
         return CounterProjection(base, reads.toSet(), range, unread).also { counters = it }.result
     }
     operator fun contains(id: Long) = id in mutations
+    fun awaiting(change: ContentChange) = content === change
     val starring get() = mutations.values.any { (it.update as? MessageUpdate.Flags)?.flag == MessageUpdate.Flag.Starred }
     var topic: ConfiguredTopic? = null
 
@@ -80,7 +81,9 @@ internal class PendingChanges {
     fun receiveStars(updates: List<MessageUpdate>?) {
         // A standalone account total has no per-message attribution. Prefer that snapshot.
         val flags = updates?.filterIsInstance<MessageUpdate.Flags>()?.filter { it.flag == MessageUpdate.Flag.Starred }
-        for ((id, item) in mutations) if (flags.isNullOrEmpty() || flags.any { it.all || id in it.ids }) item.stars = 0
+        for ((id, item) in mutations) if (updates == null || flags.orEmpty().any { it.all || id in it.ids } ||
+            updates.any { it is MessageUpdate.Delete && id in it.ids || it is MessageUpdate.Edit && it.id == id } ||
+            flags.isNullOrEmpty() && updates.none { it is MessageUpdate.Edit || it is MessageUpdate.Delete }) item.stars = 0
     }
     fun read(ids: List<Long>) {
         if (reads.addAll(ids)) projection = null
@@ -102,7 +105,32 @@ internal class PendingChanges {
     fun receive(updates: List<MessageUpdate>) {
         if (updates.isNotEmpty()) projection = null
         for (event in updates) {
-            if (event is MessageUpdate.Flags) {
+            if (event is MessageUpdate.Delete) {
+                reads.removeAll(event.ids)
+                excludeFromRange(event.ids)
+                unread = unread?.takeUnless { it.id in event.ids }
+                content = content?.takeUnless { it.id in event.ids }
+                for ((id, item) in mutations) if (id in event.ids) {
+                    item.update = null
+                    item.stars = 0
+                }
+            } else if (event is MessageUpdate.Edit) {
+                val edited = content?.id
+                if (edited != null && (edited == event.id && !event.renderingOnly || event.move?.ids?.contains(edited) == true)) content = null
+                val item = mutations[event.id] ?: continue
+                val flag = item.update as? MessageUpdate.Flags ?: continue
+                val enabled = when (flag.flag) {
+                    MessageUpdate.Flag.Read -> !event.flags.unread
+                    MessageUpdate.Flag.Starred -> event.flags.starred
+                    MessageUpdate.Flag.Collapsed -> event.flags.collapsed
+                    MessageUpdate.Flag.HidePreviews -> event.flags.previewsHidden
+                }
+                if (flag.enabled == enabled) {
+                    item.update = null
+                    item.stars = 0
+                    if (unread?.id == event.id) unread = null
+                }
+            } else if (event is MessageUpdate.Flags) {
                 if (event.flag == MessageUpdate.Flag.Read) {
                     confirmedReads.receive(event)
                     if (event.all) reads.clear() else reads.removeAll(event.ids)

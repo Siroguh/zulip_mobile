@@ -24,6 +24,19 @@ internal fun List<Long>.displayIndex(id: Long?): Int {
     return if (index < 0) -1 else lastIndex - index
 }
 
+/** Layout offsets have the opposite sign to scroll offsets, in either layout direction. */
+internal fun List<Long>.replacementPosition(first: Long, visible: () -> List<Pair<Long, Int>>): Pair<Int, Int>? {
+    val found = binarySearch(first)
+    if (found >= 0 || isEmpty()) return null
+    for ((id, offset) in visible()) {
+        val index = displayIndex(id)
+        if (index >= 0) return index to -offset
+    }
+    // A tall post or a bulk deletion can leave no other visible key.
+    val older = -found - 2
+    return (lastIndex - older.coerceAtLeast(0)) to 0
+}
+
 internal fun List<Long>.focusTarget(from: Long?, forward: Boolean, visible: () -> List<Long>): Long? {
     if (from == null) {
         val candidates = visible().filter { binarySearch(it) >= 0 }

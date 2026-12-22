@@ -7,13 +7,30 @@ internal suspend fun Workspace.updatedSearch(client: ChatClient, updates: List<M
     val query = results.query
     if (results.inbox || query.followsMessage || loading || problem != null) return null
     val feed = Feed.Results(query)
+    if (feed.needsDestination(updates)) return null
     val checked = mutableSetOf<Long>()
     val arrivals = mutableMapOf<Long, Message>()
+    val movedAt = mutableMapOf<Long, Int>()
     fun include(id: Long) = (!more || id >= (messages.firstOrNull()?.id ?: Long.MAX_VALUE)) &&
         (!newer || id <= (messages.lastOrNull()?.id ?: 0L))
     fun uses(operator: String, operand: String) = query.terms.any { it.operator == operator && it.operand == operand }
-    for (update in updates) {
+    for ((index, update) in updates.withIndex()) {
         when (update) {
+            is MessageUpdate.Delete -> {
+                checked.removeAll(update.ids)
+                update.ids.forEach(arrivals::remove)
+                update.ids.forEach(movedAt::remove)
+            }
+            is MessageUpdate.Edit -> {
+                val move = update.move
+                if (move == null) {
+                    if (include(update.id)) checked.add(update.id)
+                } else for (id in move.ids) if (include(id)) {
+                    checked.add(id)
+                    movedAt[id] = index
+                    move.rows[id]?.let { arrivals[id] = it }
+                }
+            }
             is MessageUpdate.New -> if (include(update.message.id)) {
                 checked.add(update.message.id)
                 arrivals[update.message.id] = update.message
@@ -34,7 +51,7 @@ internal suspend fun Workspace.updatedSearch(client: ChatClient, updates: List<M
         if (checked.size > historyPageSize) return null
     }
     val rows = messages.updated(feed, updates, tail = false)
-    if (checked.isEmpty()) return rows
+    if (checked.isEmpty()) return rows.takeUnless { it.isEmpty() && (more || newer) }
     if (checked.any { it <= 0 }) return null
     val matches = client.searchMatches(feed, checked) ?: return null
     if (!checked.containsAll(matches.keys)) return null
@@ -49,8 +66,16 @@ internal suspend fun Workspace.updatedSearch(client: ChatClient, updates: List<M
     }
     val highlighted = query.terms.any { it.operator == "search" }
     fun Message.highlight(match: SearchMatch) = if (highlighted && this.match != match) copy(match = match) else this
-    val added = arrivals.values.filter { it.id in matches && rows.messageById(it.id) == null }
-        .sortedBy { it.id }.updated(feed, updates, tail = false).map { it.highlight(matches.getValue(it.id)) }
+    val added = arrivals.values.filter { it.id in matches && rows.messageById(it.id) == null }.sortedBy { it.id }.map { row ->
+        // A hydrated row is already at its last destination. Replaying a previous
+        // hop against it would reject the row as belonging to another topic.
+        var next = row
+        for (index in (movedAt[row.id] ?: 0) until updates.size) {
+            val update = updates[index]
+            next = if (update is MessageUpdate.Edit) update.applyTo(next) ?: return null else next.apply(update)
+        }
+        next.highlight(matches.getValue(row.id))
+    }
     val retained = rows.mapNotNull { row ->
         if (row.id !in checked) row else matches[row.id]?.let { row.highlight(it) }
     }

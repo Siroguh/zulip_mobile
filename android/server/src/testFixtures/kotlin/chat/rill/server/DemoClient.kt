@@ -1139,6 +1139,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             ?: throw ChatFailure(Problem.Server)
         val options = moveOptions(move, messageRules().policy, anchor.timestamp, confirming = true)
         if (options.issue(move, now()) != null) throw ChatFailure(Problem.Forbidden)
+        val moved = mutableSetOf<Long>()
         history = history.map { message ->
             val selected = message.conversation.key == move.from.key && when (move.range) {
                 MoveRange.One -> message.id == move.messageId
@@ -1146,6 +1147,7 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                 MoveRange.EntireTopic -> true
             }
             if (!selected) message else {
+                moved.add(message.id)
                 val edits = versions.getValue(message.id)
                 val crossed = move.from.channel.id != move.to.channel.id
                 edits.add(Revision(me.id, now(), move.to.topic, edits.last().source,
@@ -1153,16 +1155,32 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
                 message.copy(conversation = move.to, moved = message.moved || crossed || move.from.toggleResolved().topic != move.to.topic)
             }
         }
+        val topic = move.to.topic
+        val urls = shortcuts.links(topic).mapNotNull { TopicUrl.parse(topic, topic.substring(it.start, it.end), it.url) }.distinctBy { it.url }
+        val relocation = MessageMoveUpdate(moved, move.from.channel.id, move.from.topic, move.to.channel.id, topic, urls)
+        userUpdates.emit(buildSet {
+            add(Change.History)
+            add(Change.MessageUpdates(listOf(MessageUpdate.Edit(anchor.id, MessageFlags(anchor), move = relocation))))
+            add(Change.MessageLinks(listOf(LinkUpdate(moved.toList(), move.to.channel.id, topic))))
+            if (move.range != MoveRange.One && move.from.key != move.to.key)
+                add(Change.TopicMoves(listOf(TopicMove(move.from.key, move.to.channel.id, topic, anchor.id, move.range))))
+        })
     }
 
     override suspend fun deleteTopic(thread: Conversation.Thread) {
         directory.checkActive(thread.channel.id)
         val linked = history.any { it.conversation.key == thread.key && "/user_uploads/" in it.html }
+        val deleted = mutableSetOf<Long>()
         history = history.filterNot {
             val match = it.conversation.key == thread.key
-            if (match) versions.remove(it.id)
+            if (match) {
+                versions.remove(it.id)
+                deleted.add(it.id)
+            }
             match
         }
+        if (deleted.isNotEmpty()) userUpdates.emit(setOf(Change.History, Change.MessageUpdates(listOf(MessageUpdate.Delete(deleted))),
+            Change.MessageLinks(listOf(LinkUpdate(deleted.toList(), deleted = true)))))
         if (linked) userUpdates.tryEmit(setOf(Change.Uploads))
     }
     override suspend fun people() = people
@@ -1403,6 +1421,12 @@ class DemoClient private constructor(load: (String) -> String, private val now: 
             }
         }
         history = history.mapNotNull { if (it.id == id) updated else it }
+        if (change is MessageChange.Edit || change == MessageChange.Delete) {
+            val event = if (updated == null) MessageUpdate.Delete(setOf(id))
+                else MessageUpdate.Edit(id, MessageFlags(updated), updated.html, updated.action)
+            val link = LinkUpdate(listOf(id), edited = id, deleted = updated == null)
+            userUpdates.emit(setOf(Change.History, Change.MessageUpdates(listOf(event)), Change.MessageLinks(listOf(link))))
+        }
         if (message.html != updated?.html && ("/user_uploads/" in message.html || "/user_uploads/" in updated?.html.orEmpty()))
             userUpdates.tryEmit(setOf(Change.Uploads))
         if (change is MessageChange.Interact || change is MessageChange.React && change.add &&

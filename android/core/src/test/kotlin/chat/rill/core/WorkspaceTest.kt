@@ -878,6 +878,32 @@ class WorkspaceTest {
         assertEquals(0, client.fetches)
     }
 
+    @Test fun `offline revisions recapture only visible text without renewing expiry or refetching Recent`() = runTest {
+        val client = Client()
+        var clock = 500L
+        val history = OfflineHistory(client, this, OfflineStorage(OfflineSize.Small) { _, _ -> }) { clock }
+        val original = Message(10, client.me, first, 100, "Initial", true)
+        val rows = listOf(original, original.copy(id = 11), original.copy(id = 12))
+        val joined = client.subscriptions()
+        val state = Workspace(messages = rows, mutesLoaded = true, subscriptions = joined.associateBy { it.channel.id })
+        history.apply(setOf(Change.Registered, Change.MutedUsers(emptySet()), Change.Subscriptions(joined)), state)
+        history.receiver()!!(Page(rows, true))
+        val before = history.state.first { !it.busy }.copy!!
+        clock += 50
+        val move = MessageMoveUpdate(setOf(10L), channel.id, first.topic, channel.id, second.topic, emptyList())
+        val edit = MessageUpdate.Edit(10, MessageFlags(original), "<p><strong>Revised</strong></p>", false, move = move)
+        val updates = listOf(edit, edit.copy(id = 11, move = null, flags = edit.flags.copy(collapsed = true)),
+            MessageUpdate.Delete(setOf(12L)), MessageUpdate.Flags(setOf(10L), MessageUpdate.Flag.Read, true))
+            .resolveMoves(state.subscriptions, rows::messageById)
+        history.apply(setOf(Change.History, Change.MessageUpdates(updates)), state)
+        val after = history.state.first { !it.busy }.copy!!
+        assertEquals(before.savedAt, after.savedAt)
+        assertEquals("Revised", after.rows.single().text)
+        assertFalse(after.rows.single().unread)
+        assertEquals(mapOf(second.key to second), after.destinations)
+        assertEquals(0, client.fetches)
+    }
+
     @Test fun `live offline copy matches a full capture including hidden rows and text budget`() = runTest {
         val client = Client()
         val joined = Subscription(channel)
@@ -2013,6 +2039,31 @@ class WorkspaceTest {
         assertEquals(listOf(reaction), store.state.value.messages.last().reactions)
         assertEquals("new reply", store.state.value.draft)
         job.cancelAndJoin()
+    }
+
+    @Test fun `the edit event can win the race with a successful write without a second history request`() = runTest {
+        val base = Client().apply { linked = first }
+        val client = object : ChatClient by base, EchoClient {
+            override val echoQueue = "live"
+            override suspend fun send(to: Conversation, text: String, attempt: SendAttempt): Long = error("unexpected send")
+            override suspend fun change(id: Long, change: MessageChange) { delay(300) }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MessageRules(MessagePolicy(525, editing = true))))
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        val before = base.fetches
+        val row = store.state.value.messages.last()
+        store.dispatch(Action.Inspect(row.id, Detail.Edit)); advanceUntilIdle()
+        store.updateEdit(store.state.value.inspection!!, Selection("revision", 8))
+        store.dispatch(Action.ChangeMessage(row.id, MessageChange.Edit("original", "revision"))); runCurrent()
+        val edit = MessageUpdate.Edit(row.id, MessageFlags(row), "<p>server revision</p>", false)
+        base.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(edit))))
+        advanceUntilIdle()
+        assertEquals(edit.html, store.state.value.messages.last().html)
+        assertEquals(before, base.fetches)
+        assertNull(store.state.value.inspection)
+        sync.cancelAndJoin()
     }
 
     @Test fun `accepted edits survive a failed reload and a concurrent edit wins over a preview`() = runTest {
@@ -4443,6 +4494,92 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `live revisions survive older history and keep the surviving reading anchor without a reload`() = runTest {
+        val client = Client()
+        val positions = mutableListOf<Position>()
+        fun row(id: Long) = Message(id, client.me, first, id, "original", false)
+        client.pageFor = { feed, position ->
+            if (feed == Feed.Recent) Page(emptyList(), true) else {
+                positions.add(position)
+                if (position is Position.Before) {
+                    delay(300)
+                    Page((1L..4L).map(::row), true, newest = false)
+                } else Page((5L..9L).map(::row), false)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        client.updates.emit(setOf(Change.Registered, Change.Subscriptions(client.subscriptions()))); advanceUntilIdle()
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Edit("keep my draft"))
+        val initial = store.state.value
+        store.rememberReadingMessage(initial.visit, 7L)
+        store.dispatch(Action.Older); runCurrent()
+        val flags = MessageFlags(row(2)).copy(unread = true, mentioned = true)
+        val edit = MessageUpdate.Edit(2, flags, "<p>updated</p>", true)
+        val reaction = Reaction(Emoji("smile", "1f604"), 4)
+        val updates = listOf(MessageUpdate.Flags(setOf(2L), MessageUpdate.Flag.Read, true), edit,
+            MessageUpdate.React(2, reaction, true), MessageUpdate.Delete(setOf(3L, 7L)),
+            MessageUpdate.Edit(8, flags, "<p>preview</p>", renderingOnly = true),
+            MessageUpdate.Flags(setOf(8L), MessageUpdate.Flag.Read, true))
+        client.updates.emit(setOf(Change.History, Change.MessageUpdates(updates))); advanceUntilIdle()
+        val state = store.state.value
+        assertEquals(listOf(Position.Latest, Position.Before(5)), positions)
+        assertEquals(listOf(1L, 2L, 4L, 5L, 6L, 8L, 9L), state.messages.map { it.id })
+        val changed = state.messages.messageById(2)!!
+        assertTrue(changed.edited && changed.unread && changed.mentioned && changed.action)
+        assertEquals(listOf(reaction), changed.reactions)
+        val preview = state.messages.messageById(8)!!
+        assertFalse(preview.edited || preview.unread)
+        assertEquals("<p>preview</p>", preview.html)
+        assertEquals(initial.jump, state.jump); assertEquals(initial.visit, state.visit)
+        assertEquals("keep my draft", state.draft)
+        store.dispatch(Action.Refresh); advanceUntilIdle()
+        assertEquals(Position.Around(6), positions.last())
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `a move into an open destination fetches only missing IDs and back retains the edited row`() = runTest {
+        val source = Client()
+        val destination = Conversation.Thread(Channel(12, "private", private = true), "Review")
+        fun row(id: Long, chat: Conversation) = Message(id, source.me, chat, id, "row $id", false)
+        val requests = mutableListOf<Feed>()
+        val selected = mutableListOf<Set<Long>>()
+        val client = object : ChatClient by source {
+            override val supportsMessageIds = true
+            override suspend fun messagesById(ids: Set<Long>): List<Message> {
+                selected.add(ids)
+                return ids.map { row(it, destination) }
+            }
+            override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+                requests.add(feed)
+                return if (feed == Feed.Recent) Page(listOf(row(4, first)), true)
+                    else Page(listOf(row(2, destination), row(7, destination)), true)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(source.subscriptions() + Subscription(destination.channel))))
+        advanceUntilIdle()
+        store.dispatch(Action.Open(destination)); advanceUntilIdle()
+        val before = requests.toList()
+        val move = MessageMoveUpdate(setOf(5L, 4L), channel.id, first.topic, 12, destination.topic, emptyList())
+        val edit = MessageUpdate.Edit(4, MessageFlags(row(4, first)).copy(starred = true), "<p>revised</p>", false, move = move)
+        source.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(edit)),
+            Change.TopicMoves(listOf(TopicMove(first.key, 12, destination.topic, 4, MoveRange.FromHere)))))
+        advanceUntilIdle()
+        val rows = store.state.value.messages
+        assertEquals(listOf(2L, 4L, 5L, 7L), rows.map { it.id })
+        assertEquals(listOf(setOf(5L)), selected)
+        assertEquals(destination, rows[1].conversation)
+        assertTrue(rows[1].starred && rows[1].edited && rows[1].moved)
+        assertFalse(rows[2].starred || rows[2].edited)
+        store.dispatch(Action.Back); advanceUntilIdle()
+        assertEquals(rows[1], store.state.value.messages.single())
+        assertEquals(before, requests)
+        sync.cancelAndJoin()
+    }
+
     @Test fun `reconnection stays at the visible message across a burst without reusing the anchor on another visit`() = runTest {
         val source = Client()
         val requests = mutableListOf<Position>()
@@ -6773,6 +6910,62 @@ class WorkspaceTest {
         sync.cancelAndJoin()
     }
 
+    @Test fun `search revisions during pagination check the incoming page without discarding earlier hits`() = runTest {
+        val base = Client()
+        val positions = mutableListOf<Position>()
+        fun hit(id: Long) = Message(id, base.me, first, id, "word", true)
+        val highlight = SearchMatch("<b>word</b>", null)
+        val client = object : ChatClient by base {
+            override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+                if (feed !is Feed.Results) return Page(emptyList(), true)
+                positions.add(position)
+                if (position !is Position.Before) return Page(listOf(hit(7), hit(9)), false)
+                delay(200)
+                return Page(listOf(hit(2), hit(4)), true, newest = false)
+            }
+            override suspend fun searchMatches(feed: Feed.Results, ids: Set<Long>): Map<Long, SearchMatch> {
+                assertEquals(setOf(2L), ids)
+                return mapOf(2L to highlight)
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val sync = store.startRefreshing(); runCurrent()
+        base.updates.emit(setOf(Change.Registered)); advanceUntilIdle()
+        store.dispatch(Action.Find("word")); advanceUntilIdle()
+        store.dispatch(Action.Older); runCurrent()
+        val edit = MessageUpdate.Edit(2, MessageFlags(hit(2)), "new word", false)
+        base.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(edit))))
+        base.updates.emit(setOf(Change.History, Change.MessageUpdates(listOf(MessageUpdate.Delete(setOf(4L, 9L))))))
+        advanceUntilIdle()
+        assertEquals(listOf(Position.Latest, Position.Before(7)), positions)
+        assertEquals(listOf(2L, 7L), store.state.value.messages.map { it.id })
+        assertEquals(highlight, store.state.value.messages.first().match)
+        assertEquals(edit.html, store.state.value.messages.first().html)
+        sync.cancelAndJoin()
+    }
+
+    @Test fun `revised hits recheck membership and highlights while deletions never request content`() = runTest {
+        fun hit(id: Long) = Message(id, Person(1, "Alex"), first, id, "old", true, match = SearchMatch("old", null))
+        val query = Workspace(screen = Screen.Results(Search("new")), messages = listOf(hit(1), hit(2), hit(4)), loading = false)
+        val match = SearchMatch("<span class=\"highlight\">new</span>", null)
+        val client = object : ChatClient by Client() {
+            override val supportsMessageIds = true
+            override suspend fun searchMatches(feed: Feed.Results, ids: Set<Long>): Map<Long, SearchMatch> {
+                assertEquals(setOf(1L, 2L, 3L), ids)
+                return mapOf(1L to match, 3L to match)
+            }
+            override suspend fun messagesById(ids: Set<Long>): List<Message> {
+                assertEquals(setOf(3L), ids)
+                return listOf(hit(3).copy(match = null, html = "new"))
+            }
+        }
+        val edit = MessageUpdate.Edit(1, MessageFlags(hit(1)), "new", false)
+        val rows = query.updatedSearch(client, listOf(edit, edit.copy(id = 2, html = "gone"), edit.copy(id = 3),
+            edit.copy(id = 4), MessageUpdate.Delete(setOf(4L))))!!
+        assertEquals(listOf(1L, 3L), rows.map { it.id })
+        assertTrue(rows.all { it.match == match && it.html == "new" && it.edited })
+    }
+
     @Test fun `search updates preserve paging boundaries and fall back when a page would lose its last anchor`() = runTest {
         val client = object : ChatClient by Client() {
             override suspend fun searchMatches(feed: Feed.Results, ids: Set<Long>) = emptyMap<Long, SearchMatch>()
@@ -6780,6 +6973,7 @@ class WorkspaceTest {
         val row = Message(8, client.me, first, 10, "original", true)
         val results = Workspace(screen = Screen.Results(Search("is:unread")), messages = listOf(row), more = true, loading = false)
         val read = MessageUpdate.Flags(setOf(8L), MessageUpdate.Flag.Read, true)
+        assertNull(results.updatedSearch(client, listOf(MessageUpdate.Delete(setOf(8L)))))
         assertNull(results.copy(loading = true).updatedSearch(client, listOf(read)))
         assertNull(results.updatedSearch(client, listOf(read)))
         assertEquals(emptyList<Message>(), results.copy(more = false).updatedSearch(client, listOf(read)))

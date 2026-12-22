@@ -17,6 +17,11 @@ internal fun MutableSet<Long>.updateStars(batch: List<JsonObject>): Change.StarC
         "message" -> if (JsonPrimitive("starred") in (event["flags"] as? JsonArray).orEmpty()) {
             (event["message"] as? JsonObject)?.number("id")?.let(::add)
         }
+        "update_message" -> {
+            val id = event.number("message_id") ?: continue
+            val flags = event["flags"] as? JsonArray ?: continue
+            if (JsonPrimitive("starred") in flags) add(id) else remove(id)
+        }
         "delete_message" -> {
             event.number("message_id")?.let(::remove)
             event.ids("message_ids").forEach(::remove)

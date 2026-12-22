@@ -7,6 +7,61 @@ class MessageRenderingTest {
     private val chat = Conversation.Thread(Channel(10, "design"), "Layout")
     private val row = Message(10, Person(1, "Alex"), chat, 1, "<p><strong>Heading</strong></p>", true)
 
+    @Test fun `preview updates retain action status and a deletion settles outstanding reads and stars`() {
+        val action = row.copy(action = true, avatar = "/avatar", previewsHidden = true)
+        val preview = MessageUpdate.Edit(row.id, MessageFlags(action), "<p>Preview</p>", renderingOnly = true)
+        val revised = listOf(action).updated(Feed.Chat(chat), listOf(preview), true).single()
+        assertEquals(action.copy(html = preview.html!!), revised)
+        assertFalse(revised.edited)
+        assertSame(revised, preview.applyTo(revised))
+        val pending = PendingChanges()
+        pending.read(listOf(row.id))
+        pending.start(row, MessageChange.Star(true), 1, null, null)
+        pending.receive(listOf(preview, MessageUpdate.Delete(setOf(row.id))))
+        assertTrue(pending.finishRead(listOf(row.id)).isEmpty())
+        assertEquals(0, pending.confirmedStars(row.id, 0))
+        assertNull(pending.finish(row.id))
+    }
+
+    @Test fun `bulk moves preserve secondary content reaction and personal flags and respect page boundaries`() {
+        val target = chat.copy(topic = "Review")
+        val extra = row.copy(id = 12, action = true, starred = true)
+        val reaction = Reaction(Emoji("smile"), 2)
+        val move = MessageMoveUpdate(setOf(12L, 10L), 10, chat.topic, 10, target.topic, emptyList())
+        val original = listOf(row, extra)
+        val updates = listOf(MessageUpdate.React(12, reaction, true),
+            MessageUpdate.Edit(10, MessageFlags(row).copy(unread = false), "changed", false, move = move),
+            MessageUpdate.Flags(setOf(12), MessageUpdate.Flag.HidePreviews, true)).resolveMoves(emptyMap(), original::messageById)
+        assertTrue(original.updated(Feed.Chat(chat), updates, true).isEmpty())
+        val rows = original.updated(Feed.ChannelHistory(chat.channel), updates, true)
+        assertTrue(rows.all { it.moved && it.conversation == target })
+        assertEquals("changed", rows.first().html)
+        assertFalse(rows.first().unread)
+        assertEquals(extra.copy(conversation = target, moved = true, reactions = listOf(reaction), previewsHidden = true), rows.last())
+        val middle = listOf(row.copy(id = 11, conversation = target))
+        assertSame(middle, middle.updated(Feed.Chat(target), updates, tail = false))
+        assertEquals(listOf(10L, 11L, 12L), middle.updated(Feed.Chat(target), updates, tail = true, oldest = true).map { it.id })
+        assertEquals(rows, rows.updated(Feed.Chat(target), updates, true, true))
+        assertEquals(chat, original.first().conversation)
+    }
+
+    @Test fun `an unverified channel never inherits content or privacy from the source`() {
+        val move = MessageMoveUpdate(setOf(row.id), chat.channel.id, chat.topic, 12, "private", emptyList())
+        val batch = listOf(MessageUpdate.Edit(row.id, MessageFlags(row), move = move)).resolveMoves(emptyMap()) { row }
+        val destination = Conversation.Thread(Channel(12, "unverified"), move.topic)
+        assertTrue(listOf(row).updated(Feed.Recent, batch, true).isEmpty())
+        assertTrue(emptyList<Message>().updated(Feed.Chat(destination), batch, true, true).isEmpty())
+        assertTrue(Feed.Chat(destination).needsDestination(batch))
+        assertFalse(Feed.Chat(chat).needsDestination(batch))
+        val cache = WorkspaceCache()
+        cache.invalidate(setOf(Change.Registered))
+        cache.rememberLatest(Feed.Chat(chat), Page(listOf(row), true), cache.revision)
+        cache.rememberLatest(Feed.Recent, Page(listOf(row), true), cache.revision)
+        cache.update(batch)
+        assertNull(cache.recent)
+        assertTrue(cache.latest(Feed.Chat(chat))!!.messages.isEmpty())
+    }
+
     @Test fun `channel privacy requires a matching ID and exact name and preserves the rendered message`() {
         val joined = chat.channel.copy(private = true)
         val rows = listOf(row)
@@ -133,7 +188,7 @@ class MessageRenderingTest {
         }
         for (event in listOf(MessageUpdate.React(6200, reaction, true), MessageUpdate.React(6201, reaction, false),
             MessageUpdate.Flags(setOf(6201), MessageUpdate.Flag.Read, false), MessageUpdate.Flags(setOf(6200), MessageUpdate.Flag.Starred, true),
-            MessageUpdate.New(pages[3100]))) {
+            MessageUpdate.New(pages[3100]), MessageUpdate.Delete(setOf(6200L)), MessageUpdate.Edit(6200, MessageFlags(row), "edited", false))) {
             reads = 0
             assertSame(window, window.updated(Feed.Recent, listOf(event), true))
         }

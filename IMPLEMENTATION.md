@@ -5,7 +5,7 @@
 - [x] Load missing conversations as they scroll into view in Inbox.
 - [x] Reuse downloaded history around the first unread message after checking its position with Zulip.
 - [x] Refresh changed search results without downloading the entire visible page again.
-- [-] Apply edits, deletions and moves to loaded conversations without reloading history or losing the reading position.
+- [x] Apply edits, deletions and moves to loaded conversations without reloading history or losing the reading position.
 - [ ] Restore the last feed or search with its filters and scroll position after restarting Rill.
 - [x] Find older DMs and group conversations without loading pages of recent messages first.
 - [x] Read direct messages across all conversations in chronological order from the first unread message.
@@ -27,6 +27,7 @@
 - [ ] Let users choose whether unlocked notifications show the sender, destination and message preview.
 - [ ] Open shared profile, channel settings and user group links in the matching account.
 - [ ] Label bots as “Bot” and omit online and offline indicators in direct message lists, conversation headers and other presence displays.
+- [ ] Add Write with OpenCode as the last action in the message formatting toolbar.
 - [x] Sign in with an email and password, LDAP username, personal API key or browser SSO.
 - [x] Find accounts by email and open registration, invitation and password recovery links in the browser.
 - [x] Switch between accounts and sign out of one account without affecting the others.
