@@ -6,6 +6,9 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Notas de la versión</string>
 
+    <string name="release_0112_attachments">En «Escribir con OpenCode», elige los archivos e imágenes que quieras adjuntar a tu solicitud.</string>
+    <string name="release_0112_files">Guarda los archivos de la respuesta o selecciona los que quieras revisar antes de subirlos a tu borrador. El mensaje sigue en borradores hasta que elijas «Enviar».</string>
+
     <string name="release_0111_lists">Abre vistas previas completas desde los resúmenes compactos y las listas. Estas listas no descargan imágenes automáticamente.</string>
     <string name="release_0111_reviews">Ve las imágenes subidas y reproduce animaciones al revisar borradores, fragmentos, mensajes programados y cambios en los mensajes.</string>
     <string name="release_0111_writer">En «Escribir con OpenCode», elige cuándo abrir la vista previa de las imágenes y animaciones subidas.</string>

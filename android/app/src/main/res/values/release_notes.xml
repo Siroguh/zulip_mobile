@@ -6,6 +6,9 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Release notes</string>
 
+    <string name="release_0112_attachments">In Write with OpenCode, choose files and images to include with your request.</string>
+    <string name="release_0112_files">Save files from the reply or select some to review before uploading them to your draft. The message stays in your draft until you choose Send.</string>
+
     <string name="release_0111_lists">Open full previews from compact summaries and lists. These lists never download images automatically.</string>
     <string name="release_0111_reviews">See uploaded images and play animations while reviewing drafts, snippets, scheduled messages and message edits.</string>
     <string name="release_0111_writer">In Write with OpenCode, choose when to preview uploaded images and animations.</string>

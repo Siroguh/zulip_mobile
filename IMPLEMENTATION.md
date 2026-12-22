@@ -2,6 +2,13 @@
 
 ## High priority
 
+- [x] Give the OpenCode and OpenClaw bots the same Zulip skill on their respective servers.
+- [x] Recheck chat features and rich rendering in an individual conversation with OpenCode.
+- [x] Recheck chat features and rich rendering in an individual conversation with OpenClaw.
+- [x] Keep selected and returned OpenCode files private to the writing request through retries and review.
+- [x] Send selected files to OpenCode V2 and recover matching output files from a completed turn.
+- [x] Pick, preview, save and add OpenCode files to the current Zulip draft with explicit confirmation.
+- [x] Publish and verify the signed Android 0.1.12 release with file attachments in Write with OpenCode.
 - [x] Let OpenClaw answer unaddressed human messages in group DMs while ignoring bot replies and mentions directed elsewhere.
 - [x] Let OpenCode answer unaddressed human messages in group DMs while ignoring bot replies and mentions directed elsewhere.
 - [x] Keep OpenClaw replies to group direct messages in the original Zulip conversation with all participants.
