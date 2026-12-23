@@ -2,6 +2,13 @@
 
 ## High priority
 
+- [x] Preview and play self-contained SVGs with long numeric translation sequences and animated bar widths.
+- [x] Show up to 300 media previews per message and load large image uploads within a one-minute download limit.
+- [x] Render up to 100 diagrams per message with larger source and layout limits.
+- [x] Expand safe SVG drawing and animation limits while keeping previews isolated.
+- [x] Show inline playback controls and previews for Zulip video uploads without server thumbnails.
+- [x] Increase rendering limits for formulas, code highlighting and other formatted message content.
+- [x] Publish and verify the signed Android 0.1.13 release with expanded rendering limits.
 - [x] Give the OpenCode and OpenClaw bots the same Zulip skill on their respective servers.
 - [x] Recheck chat features and rich rendering in an individual conversation with OpenCode.
 - [x] Recheck chat features and rich rendering in an individual conversation with OpenClaw.

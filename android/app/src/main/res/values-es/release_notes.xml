@@ -6,6 +6,10 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Notas de la versión</string>
 
+    <string name="release_0113_video">Reproduce los vídeos subidos a Zulip desde el propio mensaje, incluso cuando el servidor omite la miniatura.</string>
+    <string name="release_0113_svg">Las animaciones SVG ahora admiten trayectorias largas, estelas en movimiento y barras que cambian de ancho.</string>
+    <string name="release_0113_limits">Consulta imágenes, diagramas y fórmulas más grandes, con hasta 300 vistas previas multimedia y 100 diagramas por mensaje. Las vistas previas disponen de hasta un minuto para descargarse.</string>
+
     <string name="release_0112_attachments">En «Escribir con OpenCode», elige los archivos e imágenes que quieras adjuntar a tu solicitud.</string>
     <string name="release_0112_files">Guarda los archivos de la respuesta o selecciona los que quieras revisar antes de subirlos a tu borrador. El mensaje sigue en borradores hasta que elijas «Enviar».</string>
 
