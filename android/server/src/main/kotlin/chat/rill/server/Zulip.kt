@@ -121,9 +121,9 @@ internal class Api(val http: OkHttpClient, val origin: String, account: Account?
         account = Account(before.origin, before.email, key.value)
     }
 
-    fun thumbnailCall(image: Thumbnail): Call {
+    fun thumbnailCall(image: Thumbnail, client: OkHttpClient): Call {
         val url = requireNotNull(base.toHttpUrlOrNull()).newBuilder().encodedPath(image.path).build()
-        return http.newCall(Request.Builder().url(url).header("Authorization", requireNotNull(auth)).build())
+        return client.newCall(Request.Builder().url(url).header("Authorization", requireNotNull(auth)).build())
     }
 
     suspend inline fun <reified T> get(path: String, params: Map<String, String> = emptyMap(), client: OkHttpClient = http): T {

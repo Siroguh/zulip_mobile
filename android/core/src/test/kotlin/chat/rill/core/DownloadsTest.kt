@@ -2,6 +2,7 @@ package chat.rill.core
 
 import java.io.OutputStream
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
@@ -115,14 +116,16 @@ class DownloadsTest {
     }
 
     @Test fun `temporary files enforce the same byte limit for playback and sharing with or without a declared length`() = runTest {
+        assertEquals(1024, playbackLimitMiB)
         var known = true
         val source = object : DownloadClient {
             override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream) = error("not a thumbnail")
             override suspend fun downloadAvatar(url: String, output: OutputStream) = error("not an avatar")
             override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) {
-                val chunk = ByteArray(1024 * 1024)
-                if (known) progress(0, playbackLimitMiB * chunk.size.toLong() + 1)
-                repeat(playbackLimitMiB) { output.write(chunk) }
+                val chunk = ByteArray(64 * 1024)
+                val limit = playbackLimitMiB * 1024 * 1024
+                if (known) progress(0, limit + 1L)
+                repeat(limit / chunk.size) { output.write(chunk) }
                 output.write(1)
             }
         }
@@ -142,6 +145,35 @@ class DownloadsTest {
         val external = Attachment("notes.txt", "https://elsewhere.example.org/user_uploads/1/a/notes.txt")
         val error = runCatching { downloads.temporaryCopy(external, OutputStream.nullOutputStream()) }.exceptionOrNull()
         assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test fun `manual save keeps streaming beyond the temporary copy limit on the ordinary download client`() = runBlocking {
+        val chunk = ByteArray(64 * 1024)
+        val total = 1024L * 1024 * 1024 + 1
+        val source = object : DownloadClient {
+            override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream) = error("not a thumbnail")
+            override suspend fun downloadAvatar(url: String, output: OutputStream) = error("not an avatar")
+            override suspend fun downloadPreview(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) = error("not a preview")
+            override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) {
+                progress(0, total)
+                repeat((total / chunk.size).toInt()) { output.write(chunk) }
+                output.write(1)
+                progress(total, total)
+            }
+        }
+        var written = 0L
+        val downloads = Downloads(source, this)
+        val file = Attachment("movie.mp4", "/user_uploads/1/a/movie.mp4")
+        downloads.open(file)
+        downloads.save {
+            object : OutputStream() {
+                override fun write(b: Int) { written++ }
+                override fun write(bytes: ByteArray, offset: Int, length: Int) { written += length }
+            }
+        }
+        val result = downloads.panel.first { it?.saving == false }
+        assertEquals(DownloadPanel(file, saved = true), result)
+        assertEquals(total, written)
     }
 
     @Test fun `overview only pairs visible uploads with their own thumbnail in the current topic and account`() {
@@ -187,19 +219,66 @@ class DownloadsTest {
         assertEquals("reference.png", state.copy(mutesLoaded = true).gallery("example.org", lookup).single().name)
     }
 
-    @Test fun `an unknown-size preview stops at the limit even when the server omits progress`() = runTest {
+    @Test fun `full screen previews stream up to 400 MiB even when the server omits progress`() = runTest {
+        val file = Attachment("image.png", "/user_uploads/1/image.png")
+        val chunk = ByteArray(64 * 1024)
+        val limit = 400 * 1024 * 1024
+        var known = false
         var written = 0
         val client = object : DownloadClient {
             override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream) = error("not a thumbnail")
             override suspend fun downloadAvatar(url: String, output: OutputStream) = error("not an attachment")
             override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) {
-                val chunk = ByteArray(1024 * 1024)
-                repeat(12) { output.write(chunk); written++ }
+                if (known) progress(0, limit + 1L)
+                repeat(limit / chunk.size) { output.write(chunk); written += chunk.size }
+                output.write(1)
             }
         }
         val downloads = Downloads(client, this)
-        val failure = runCatching { downloads.preview(Attachment("image.png", "/user_uploads/1/image.png")) }.exceptionOrNull()
-        assertTrue(failure is PreviewLimitExceeded)
-        assertEquals(8, written)
+        for (declared in listOf(false, true)) {
+            known = declared
+            written = 0
+            val failure = runCatching { downloads.preview(file, OutputStream.nullOutputStream()) }.exceptionOrNull()
+            assertTrue(failure is PreviewLimitExceeded)
+            assertEquals(if (known) 0 else limit, written)
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun `stalled preview downloads and temporary copies stop after a minute`() = runTest {
+        val source = object : DownloadClient {
+            override suspend fun thumbnail(thumbnail: Thumbnail, output: OutputStream): Unit = awaitCancellation()
+            override suspend fun downloadAvatar(url: String, output: OutputStream) = error("not an attachment")
+            override suspend fun download(path: String, output: OutputStream, progress: (Long, Long?) -> Unit) = error("not saving")
+            override suspend fun downloadPreview(path: String, output: OutputStream, progress: (Long, Long?) -> Unit): Unit = awaitCancellation()
+            override suspend fun linkedMedia(media: LinkedMedia): ByteArray = awaitCancellation()
+            override suspend fun linkedGif(image: LinkedGif): ByteArray = awaitCancellation()
+        }
+        val downloads = Downloads(source, this)
+        val file = Attachment("image.png", "/user_uploads/1/image.png")
+        val thumb = Thumbnail.from(InlineImage(file.url, "/user_uploads/thumbnail/1/image.png/840x560.webp", null), "example.org")!!
+        val gif = "https://media.tenor.com/a.gif"
+        val proxy = "/external_content/" + "a".repeat(40) + "/" + gif.encodeToByteArray().toHexString()
+        val image = InlineImage(gif, proxy, null)
+        suspend fun timeout(block: suspend () -> Unit) {
+            val start = testScheduler.currentTime
+            val error = runCatching { block() }.exceptionOrNull()
+            assertEquals(Problem.Network, (error as ChatFailure).problem)
+            assertEquals(60_000L, testScheduler.currentTime - start)
+        }
+        timeout { downloads.temporaryCopy(file, OutputStream.nullOutputStream()) }
+        timeout { downloads.preview(file, OutputStream.nullOutputStream()) }
+        timeout { downloads.thumbnail(thumb) { it } }
+        // Fill both slots. A third, queued transfer still has the same deadline.
+        val readers = List(3) {
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                timeout { downloads.linkedMedia(LinkedMedia.from(image, "example.org")!!) {} }
+            }
+        }
+        timeout { downloads.linkedGif(LinkedGif.from(image, "example.org")!!) {} }
+        readers.joinAll()
+        val start = testScheduler.currentTime
+        assertNull(downloads.svgPreviews.image("/user_uploads/1/image.svg"))
+        assertEquals(60_000L, testScheduler.currentTime - start)
     }
 }

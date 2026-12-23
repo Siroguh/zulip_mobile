@@ -1,18 +1,18 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https://rill.invalid/diagram.svg; base-uri 'none'; form-action 'none'">
 <style>
   body { margin: 0; overflow: hidden }
-  img { position: absolute; object-fit: contain; pointer-events: none }
+  img { position: absolute; width: 100%; height: 100%; object-fit: contain; pointer-events: none }
 </style>
-<img src="BUNDLED_IMAGE" alt="">
+<img src="diagram.svg" alt="">
 <script>
   // Resize the SVG viewport so the browser paints fresh glyphs at each scale.
   const image = document.querySelector('img');
   window.addEventListener('message', event => {
     const [width, height, zoom, x, y] = event.data.split(' ').map(Number);
-    if (![width, height, zoom, x, y].every(Number.isFinite) || zoom < 1 || zoom > 24) return;
+    if (![width, height, zoom, x, y].every(Number.isFinite) || zoom < 1 || zoom > 512) return;
     // A WebView measured by Compose can report zero CSS percentage height.
     const px = value => `${value / devicePixelRatio}px`;
     image.style.width = px(width * zoom);

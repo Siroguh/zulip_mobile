@@ -326,7 +326,7 @@
     <string name="expand_diagram">Expand diagram</string>
     <string name="diagram_line">Check the Mermaid syntax on line %1$d.</string>
     <string name="diagram_error">Couldn’t draw this diagram. Showing the code instead.</string>
-    <string name="diagram_too_large">This diagram is too large to display.</string>
+    <string name="diagram_too_large">Diagram source exceeds the %1$d character limit. Showing the code instead.</string>
     <string name="hide_diagram">Hide diagram</string>
     <string name="wrap_code">Wrap</string>
     <string name="unwrap_code">Unwrap</string>

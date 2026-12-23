@@ -49,11 +49,13 @@ class OfflineMedia(val copy: OfflineCopy, private val files: OfflineFiles, val o
 
     // Keep the labels of named links. The shared presentation pass places each
     // distinct upload beside its link and applies the same image budget to spoilers.
-    fun markdown(text: String) = MessageBody(localMarkdown(text, imagePreviews = false)).liveBlocks(organization)
+    fun markdown(text: String) = MessageBody(localMarkdown(text, imagePreviews = false)).let {
+        it.uploadReviewBlocks(organization) ?: it.blocks
+    }
 
     fun image(original: String): OfflineAttachment? {
         if (!available()) return null
-        val target = previewUpload(original, organization) ?: return null
+        val target = previewUpload(original, organization)?.takeUnless { it.isVideo } ?: return null
         val fingerprint = target.fingerprint()
         return selected.find { it.name == target.name && it.fingerprint == fingerprint }
     }

@@ -5,6 +5,8 @@ import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -35,6 +37,8 @@ class LinkedMediaApiTest {
             val http = OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
                 check(request.url.toString() == account.origin + request.url.encodedPath)
+                check(chain.readTimeoutMillis() == 60_000)
+                check(chain.call().timeout().timeoutNanos() == TimeUnit.MINUTES.toNanos(1))
                 chain.proceed(request.newBuilder().url(server.url(request.url.encodedPath)).build())
             }.build()
             val client = DownloadApi(Api(http, account.origin, account))
@@ -53,14 +57,13 @@ class LinkedMediaApiTest {
             assertNull(first.headers["Cookie"])
             assertNull(first.headers["Referer"])
             assertNull(first.headers["Range"])
-            val large = "x".repeat(LinkedMedia.BYTE_LIMIT + 1)
+            assertEquals(8 * 1024 * 1024, LinkedMedia.BYTE_LIMIT)
             for (bad in listOf(
                 MockResponse.Builder().code(302).addHeader("Location", "https://other.example.org/image.png"),
                 MockResponse.Builder().code(307).addHeader("Location", "/user_uploads/1/private.png"),
                 MockResponse.Builder().addHeader("Content-Type", "text/html").body("html"),
                 MockResponse.Builder().addHeader("Content-Type", "image/svg+xml").body("svg"),
-                MockResponse.Builder().addHeader("Content-Type", "image/jpeg").body(large),
-                MockResponse.Builder().addHeader("Content-Type", "image/jpeg").chunkedBody(large, 8192),
+                MockResponse.Builder().addHeader("Content-Type", "image/jpeg").setHeader("Content-Length", LinkedMedia.BYTE_LIMIT + 1),
             )) {
                 server.enqueue(bad.build())
                 assertTrue(runCatching { client.linkedMedia(media) }.exceptionOrNull() is ChatFailure)
@@ -75,7 +78,11 @@ class LinkedMediaApiTest {
             assertEquals(src, last.url.encodedPath)
             assertEquals("bytes=0-${LinkedMedia.BYTE_LIMIT - 1}", last.headers["Range"])
             assertNull(last.headers["Authorization"])
-            assertEquals(8, server.requestCount)
+            assertEquals(7, server.requestCount)
+            // Exercise the same bounded reader with a small limit and no Content-Length.
+            server.enqueue(MockResponse.Builder().chunkedBody("12345", 2).build())
+            val request = Request.Builder().url(server.url("/chunked")).build()
+            assertTrue(runCatching { OkHttpClient().publicBytes(request, 4) }.exceptionOrNull() is ChatFailure)
         }
     }
 }

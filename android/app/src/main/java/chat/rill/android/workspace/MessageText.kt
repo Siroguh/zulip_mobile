@@ -3,9 +3,11 @@ package chat.rill.android.workspace
 import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -135,74 +137,100 @@ private fun AnnotatedString.Builder.appendDisplay(run: Run, index: Int, theme: E
 @Composable
 internal fun BodyBlocks(blocks: List<Block>, organization: String, alerts: List<String> = emptyList(),
                         savedImage: (@Composable (InlineImage) -> Unit)? = null) {
+    val readOnly = LocalReadOnly.current
+    val images = if (readOnly) savedImage != null else LocalLinkedMedia.current != false || LocalUploadReview.current
+    val layout = remember(blocks, readOnly, images) { bodyLayout(blocks, readOnly, images) }
     // At large font sizes even a short inline formula may need its own scrollable row.
-    val hasMath = remember(blocks) { blocks.any { it is Block.Paragraph && it.spans.any { span -> span.math != null } } }
     var width by remember { mutableIntStateOf(0) }
-    val viewport = if (hasMath) Modifier.fillMaxWidth().onSizeChanged { width = it.width } else Modifier
-    Column(viewport, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        for (block in blocks) when (block) {
-            is Block.Paragraph -> {
-                val style = when (block.heading) {
-                    0 -> messageType.bodyLarge
-                    1 -> messageType.headlineMedium
-                    2 -> messageType.titleLarge
-                    else -> messageType.titleMedium
+    val viewport = if (layout.hasMath) Modifier.fillMaxWidth().onSizeChanged { width = it.width } else Modifier
+    val spacing = Arrangement.spacedBy(7.dp)
+    if (layout.paged) {
+        // Keep the transcript's message key and enclosing selection/quote actions. The
+        // inner list needs a finite height even inside an unbounded transcript item.
+        LazyColumn(viewport.fillMaxWidth().heightIn(max = 400.dp), verticalArrangement = spacing) {
+            items(layout.rows.size) { index ->
+                // A missing thumbnail or invalid link can emit nothing. Always advance
+                // the measure pass, even for a long sequence of unavailable previews.
+                Column(Modifier.heightIn(min = 16.dp), verticalArrangement = spacing) {
+                    BodyBlock(layout.rows[index], organization, alerts, width, savedImage)
                 }
-                ParagraphText(block.spans, organization, alerts, style, width)
-                if (!LocalReadOnly.current) for (span in block.spans) span.image?.let { MessageImage(it, organization) }
             }
-            is Block.ImagePreview -> if (LocalReadOnly.current) savedImage?.invoke(block.image) else MessageImage(block.image, organization)
-            is Block.LinkPreview -> if (!LocalReadOnly.current) LinkCard(block, organization)
-            is Block.Item -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(block.marker, style = messageType.bodyLarge, color = palette.onSurfaceVariant)
-                BodyBlocks(block.body, organization, alerts, savedImage)
+        }
+    } else Column(viewport, verticalArrangement = spacing) {
+        for (block in layout.rows) BodyBlock(block, organization, alerts, width, savedImage)
+    }
+}
+
+@Composable
+private fun BodyBlock(block: Block, organization: String, alerts: List<String>, width: Int,
+                      savedImage: (@Composable (InlineImage) -> Unit)?) {
+    when (block) {
+        is Block.Paragraph -> {
+            val style = when (block.heading) {
+                0 -> messageType.bodyLarge
+                1 -> messageType.headlineMedium
+                2 -> messageType.titleLarge
+                else -> messageType.titleMedium
             }
-            is Block.Quote -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.width(3.dp).fillMaxHeight().background(palette.outline, control))
+            ParagraphText(block.spans, organization, alerts, style, width)
+        }
+        is Block.ImagePreview -> if (LocalReadOnly.current) savedImage?.invoke(block.image) else MessageImage(block.image, organization)
+        is Block.LinkPreview -> if (!LocalReadOnly.current) LinkCard(block, organization)
+        is Block.Item -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(block.marker, style = messageType.bodyLarge, color = palette.onSurfaceVariant)
+            BodyBlocks(block.body, organization, alerts, savedImage)
+        }
+        is Block.Quote -> Box {
+            // Match the measured body; lazy lists (including long code) have no intrinsic height.
+            Spacer(Modifier.matchParentSize().wrapContentWidth(Alignment.Start).width(3.dp).background(palette.outline, control))
+            Box(Modifier.padding(start = 13.dp)) {
                 CompositionLocalProvider(LocalContentColor provides palette.onSurfaceVariant) {
                     BodyBlocks(block.body, organization, alerts, savedImage)
                 }
             }
-            is Block.Code -> CodeBlock(block)
-            is Block.Table -> MessageTable(block, organization, alerts)
-            is Block.Spoiler -> {
-                var open by remember { mutableStateOf(false) }
-                Column(Modifier.fillMaxWidth().border(1.dp, palette.outlineVariant, control)) {
-                    val action = stringResource(if (open) R.string.hide_spoiler else R.string.show_spoiler)
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = action) { open = !open }
-                        .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(block.header.ifBlank { stringResource(R.string.spoiler) }, Modifier.weight(1f), style = messageType.titleSmall)
-                        Symbol(if (open) R.drawable.ms_arrow_upward else R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
-                    }
-                    if (open) {
-                        HorizontalDivider(color = palette.outlineVariant)
-                        Box(Modifier.padding(12.dp)) { BodyBlocks(block.body, organization, alerts, savedImage) }
-                    }
+        }
+        is Block.Code -> CodeBlock(block)
+        is Block.Table -> MessageTable(block, organization, alerts)
+        is Block.Spoiler -> {
+            var open by rememberSaveable { mutableStateOf(false) }
+            Column(Modifier.fillMaxWidth().border(1.dp, palette.outlineVariant, control)) {
+                val action = stringResource(if (open) R.string.hide_spoiler else R.string.show_spoiler)
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = action) { open = !open }
+                    .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(block.header.ifBlank { stringResource(R.string.spoiler) }, Modifier.weight(1f), style = messageType.titleSmall)
+                    Symbol(if (open) R.drawable.ms_arrow_upward else R.drawable.ms_chevron_right, color = palette.onSurfaceVariant)
+                }
+                if (open) {
+                    HorizontalDivider(color = palette.outlineVariant)
+                    Box(Modifier.padding(12.dp)) { BodyBlocks(block.body, organization, alerts, savedImage) }
                 }
             }
-            Block.Rule -> HorizontalDivider(color = palette.outline)
         }
+        Block.Rule -> HorizontalDivider(color = palette.outline)
     }
 }
 
 @Composable
 private fun ParagraphText(spans: List<Run>, organization: String, alerts: List<String>, style: TextStyle, width: Int) {
     var start = 0
-    var images = emptyMap<MathExpression, Typeset>()
+    var images: MutableMap<MathExpression, Typeset>? = null
     for ((index, span) in spans.withIndex()) {
         val math = span.math ?: continue
         if (span.href != null) continue
-        val preview = rememberMathPreview(math)
+        val preview = rememberMathPreview(math, inMessage = true)
         if (!math.needsRow(width, style.fontSize, preview)) {
-            if (preview?.image != null) images = images + (math to preview.image)
+            if (preview?.image != null) {
+                if (images == null) images = mutableMapOf()
+                images[math] = preview.image
+            }
             continue
         }
-        if (index > start) RichText(spans.subList(start, index), organization, alerts, style = style, images = images)
+        if (index > start) RichText(spans.subList(start, index), organization, alerts, style = style, images = images.orEmpty())
         DisplayMath(math, preview)
         start = index + 1
-        images = emptyMap()
+        images = null
     }
-    if (start < spans.size) RichText(spans.subList(start, spans.size), organization, alerts, style = style, images = images)
+    if (start < spans.size) RichText(spans.subList(start, spans.size), organization, alerts, style = style, images = images.orEmpty())
 }
 
 @Composable

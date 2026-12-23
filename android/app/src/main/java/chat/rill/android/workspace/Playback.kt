@@ -128,8 +128,9 @@ private class PlaybackSession(context: Context) : SurfaceHolder.Callback {
 }
 
 @Composable
-internal fun ColumnScope.Playback(downloads: Downloads, file: Attachment, original: MediaOriginal) {
-    var attempt by remember { mutableIntStateOf(0) }
+internal fun ColumnScope.Playback(downloads: Downloads, file: Attachment, original: MediaOriginal, playVideo: Boolean) {
+    var attempt by remember { mutableIntStateOf(if (playVideo) 1 else 0) }
+    if (playVideo) SideEffect { downloads.playbackStarted(file) }
     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
         if (attempt == 0) Button({ attempt++ }, shape = control) {
             Text(stringResource(if (file.isVideo) R.string.play_video else R.string.play_audio))

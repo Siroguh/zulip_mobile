@@ -37,7 +37,7 @@ data class Run(
 data class InlineImage(val original: String, val src: String, val ratio: Float?, val pending: Boolean = false,
                        val animated: Boolean = false, val videoFrame: Boolean = false, val knownStill: Boolean = false)
 
-internal const val MESSAGE_IMAGE_LIMIT = 6
+internal const val MESSAGE_IMAGE_LIMIT = 300
 
 private fun Element.image(original: String): InlineImage {
     val dimensions = attr("data-original-dimensions")
@@ -87,16 +87,17 @@ class MessageBody(html: String, hidePreviews: Boolean = false, actionAuthor: Per
                 preview.remove()
             }
         }
-        // A single large Markdown message is one lazy-list item. Bound its decoded images while
-        // keeping all originals accessible through their links and the gallery.
+        // Bound preview metadata per message. The UI loads only the visible subset;
+        // keep all originals accessible through their links and the gallery.
         root.select(".message_inline_image img, .message_inline_ref img, .message_inline_video video, img.inline-image")
             .drop(MESSAGE_IMAGE_LIMIT).forEach {
                 if (it.hasClass("inline-image") && it.attr("data-original-src").isBlank()) it.attr("data-original-src", it.attr("src"))
                 it.removeAttr("src")
+                it.removeAttr("poster")
             }
         root.select("img.emoji").drop(32).forEach { it.removeClass("emoji") }
-        root.select(".katex").drop(32).forEach { it.attr("data-rill-plain", "") }
-        root.select("[data-code-language=mermaid]").drop(2).forEach { it.attr("data-rill-defer", "") }
+        root.select(".katex").drop(256).forEach { it.attr("data-rill-plain", "") }
+        root.select("[data-code-language=mermaid]").drop(100).forEach { it.attr("data-rill-defer", "") }
         val parsed = blocks(root, 0)
         val first = parsed.firstOrNull() as? Block.Paragraph
         val replacement = if (first != null && actionAuthor != null) first.action(actionAuthor) else null
@@ -286,9 +287,9 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
                 if (!anchor.visibleIn(node) || anchor.children().singleOrNull()?.hidden() == true) continue
                 val href = anchor.attr("href")
                 val image = if (node.hasClass("message_inline_video")) {
-                    // For external video Zulip supplies a proxied video source, not a poster image.
-                    anchor.children().singleOrNull { it.normalName() == "video" && !it.hidden() }?.attr("src")
-                        ?.takeIf { "/external_content/" in it }?.let { InlineImage(href, it, null, videoFrame = true) }
+                    val video = anchor.children().singleOrNull { it.normalName() == "video" && !it.hidden() }
+                    video?.uploadPoster(href) ?: video?.attr("src")?.takeIf { "/external_content/" in it }
+                        ?.let { InlineImage(href, it, null, videoFrame = true) }
                 } else anchor.children().singleOrNull { it.normalName() == "img" && !it.hidden() }?.image(href)
                 if (href.rootedUploadPath() !in namedLinks) {
                     val label = node.selectFirst("img[alt]")?.attr("alt").orEmpty().ifBlank { href.substringAfterLast('/').ifBlank { href } }
@@ -353,6 +354,10 @@ private fun spans(element: Element): List<Run> = buildList {
     for (child in element.childNodes()) inline(child, Run(), this, 0)
 }
 
+// Metadata only. Thumbnail.video must match it to the original upload before any request.
+private fun Element.uploadPoster(href: String) = attr("poster").takeIf { href.mayContainUpload() && it.isNotBlank() }
+    ?.let { InlineImage(href, it, null) }
+
 private fun inline(node: Node, style: Run, output: MutableList<Run>, depth: Int) {
     if (depth > 32) return
     if (node is TextNode) {
@@ -370,8 +375,10 @@ private fun inline(node: Node, style: Run, output: MutableList<Run>, depth: Int)
             return output.addRun(style.copy(href = url, image = node.image(url)), label)
         }
         tag == "audio" || tag == "video" -> {
-            val url = node.attr("data-original-url").ifBlank { node.attr("src") }
-            return output.addRun(style.copy(href = url), node.attr("title").ifBlank { url.substringAfterLast('/') })
+            val source = node.attr("data-original-url").ifBlank { node.attr("src") }
+            val url = if (tag == "video") style.href ?: source else source
+            val poster = if (tag == "video") node.uploadPoster(url) else null
+            return output.addRun(style.copy(href = url, image = poster), node.attr("title").ifBlank { url.substringAfterLast('/') })
         }
         tag == "img" && node.hasClass("emoji") -> return output.addRun(style.copy(emojiSource = node.attr("src")), node.attr("alt"))
         tag == "img" -> return output.addRun(style, node.attr("alt"))

@@ -7,6 +7,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,16 +45,19 @@ internal fun SvgUploadPreview(file: Attachment) {
     val downloads = LocalDownloads.current
     key(downloads, file) {
         val cache = downloads.svgPreviews
-        var image by remember { mutableStateOf(cache.cached(file.url)) }
+        var image by remember { mutableStateOf<SvgPreview?>(null) }
+        var ratio by remember { mutableFloatStateOf(cache.cached(file.url)?.ratio?.coerceIn(1f, 3f) ?: 1.6f) }
         var failed by remember { mutableStateOf(false) }
-        val ratio = (image?.ratio ?: 1.6f).coerceIn(1f, 3f)
         Row(Modifier.widthIn(max = previewWidth(ratio) + 48.dp).fillMaxWidth()) {
             if (failed) {
                 TextButton({ downloads.open(file) }, Modifier.weight(1f)) { Text(stringResource(R.string.save_file)) }
             } else SvgPicture(file.name, image, Modifier.weight(1f).aspectRatio(ratio), failed = { failed = true }, load = {
-                image = cache.image(file.url)
-                failed = image == null
-            }) { close ->
+                val loaded = cache.image(file.url)
+                if (loaded == null) failed = true else {
+                    ratio = loaded.ratio.coerceIn(1f, 3f)
+                    image = loaded
+                }
+            }, release = { image = null }) { close ->
                 TextButton({ close(); downloads.open(file) }) { Text(stringResource(R.string.save_file)) }
                 ShareAttachment(downloads, file)
             }
@@ -66,12 +70,14 @@ internal fun SvgUploadPreview(file: Attachment) {
 @Composable
 internal fun SvgPicture(name: String, image: SvgPreview?, modifier: Modifier, failed: () -> Unit,
                         open: (() -> Unit)? = null, load: (suspend () -> Unit)? = null,
+                        release: (() -> Unit)? = null,
                         actions: @Composable (() -> Unit) -> Unit = {}) {
     var visible by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
     val autoplay = LocalAutoplayImages.current
     var playing by remember(autoplay) { mutableStateOf(autoplay) }
     val active = visible && !expanded && foreground()
+    if ((visible || expanded) && release != null) DisposableEffect(Unit) { onDispose { release() } }
     val label = stringResource(R.string.open_image, name)
     Box(modifier.clip(control).background(palette.surfaceContainer).border(1.dp, palette.outlineVariant, control)
         .onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }, contentAlignment = Alignment.Center) {
@@ -101,7 +107,7 @@ private fun SvgPlayback(playing: Boolean, toggle: () -> Unit) {
 
 @Composable
 private fun SvgViewer(name: String, image: SvgPreview, playing: Boolean, toggle: () -> Unit,
-                      close: () -> Unit, failed: () -> Unit, actions: @Composable (() -> Unit) -> Unit) {
+                      close: () -> Unit, failed: () -> Unit, actions: @Composable (() -> Unit) -> Unit) = DisableSelection {
     Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = palette.surface) {
             Column(Modifier.safeDrawingPadding()) {
@@ -182,8 +188,8 @@ private fun SvgImage(image: SvgPreview, playing: Boolean, modifier: Modifier, fa
         val drawing = animate to size
         if (view is WebView && size.width > 0 && size.height > 0 && view.tag != drawing) {
             view.tag = drawing
-            val encoded = if (animate) requireNotNull(image.animation) else image.still
-            view.loadDrawing(encoded, animate, size, failed)
+            val resource = if (animate) requireNotNull(image.animation) else image.still
+            view.loadDrawing(resource, animate, size, failed)
         }
     })
 }
@@ -211,7 +217,7 @@ private fun isolatedView(context: Context) = WebView(context).apply {
     }
 }
 
-private fun WebView.loadDrawing(encoded: String, animate: Boolean, size: IntSize, failed: () -> Unit) {
+private fun WebView.loadDrawing(resource: SvgResource, animate: Boolean, size: IntSize, failed: () -> Unit) {
     val documentUrl = if (animate) "$svgOrigin/animated" else "$svgOrigin/still"
     val imageUrl = "$documentUrl.svg"
     val html = page(imageUrl, size, resources.displayMetrics.density)
@@ -231,7 +237,7 @@ private fun WebView.loadDrawing(encoded: String, animate: Boolean, size: IntSize
                     html.byteInputStream())
             } else {
                 WebResourceResponse("image/svg+xml", "utf-8", 200, "OK",
-                    headers + ("Content-Security-Policy" to policy), Base64.getDecoder().decode(encoded).inputStream())
+                    headers + ("Content-Security-Policy" to policy), resource.open())
             }
         }
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {

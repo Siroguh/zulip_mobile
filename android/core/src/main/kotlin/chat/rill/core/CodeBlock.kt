@@ -42,7 +42,7 @@ internal fun Element.codeBlock(): Block.Code {
                 if (last != null && last.end == start && last.syntax == style && last.match == match) {
                     spans[spans.lastIndex] = last.copy(end = end)
                 } else {
-                    if (spans.size >= 512) return false
+                    if (spans.size >= 25_600) return false
                     spans.add(CodeSpan(start, end, style, match))
                 }
             }

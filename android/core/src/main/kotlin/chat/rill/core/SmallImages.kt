@@ -4,7 +4,7 @@ import kotlinx.coroutines.*
 
 /** UI dispatcher only. The workspace owns each transfer until the last reader leaves.
  * Completed pictures belong to the caller's cache, never to a second results cache. */
-private class ImageRequests<T>(private val scope: CoroutineScope) {
+internal class ImageRequests<T>(private val scope: CoroutineScope) {
     private class Request<T>(val result: Deferred<Result<T>>, var readers: Int = 0)
     private val pending = mutableMapOf<String, Request<T>>()
 
@@ -34,7 +34,7 @@ private class ImageRequests<T>(private val scope: CoroutineScope) {
  * thumbnail and a bare link can also join the same original download and decode. */
 class InlineImages<T : Any> internal constructor(scope: CoroutineScope, private val downloads: Downloads,
         private val cached: (String) -> T?, private val store: (String, T) -> Unit,
-        private val decode: suspend (ByteArray, String) -> T) {
+        private val decode: suspend (PreviewTransfer, String) -> T) {
     private val requests = ImageRequests<T>(scope)
 
     private suspend fun load(path: String, fetch: suspend () -> T): T = requests.load(path) {
@@ -45,7 +45,13 @@ class InlineImages<T : Any> internal constructor(scope: CoroutineScope, private 
     }
 
     suspend fun image(file: Attachment, thumbnail: Thumbnail?, fallback: Boolean = true,
-                      acceptThumbnail: (T) -> Boolean = { true }): T {
+                      acceptThumbnail: (T) -> Boolean = { true }): T = previewTimeout {
+        // One reader's deadline includes waiting for a thumbnail and any fallback.
+        // Leaving the last shared request cancels its underlying transfer.
+        resolve(file, thumbnail, fallback, acceptThumbnail)
+    }
+
+    private suspend fun resolve(file: Attachment, thumbnail: Thumbnail?, fallback: Boolean, acceptThumbnail: (T) -> Boolean): T {
         require(file.isImage && previewUpload(file.url, "") == file && (thumbnail == null || thumbnail.file == file))
         currentCoroutineContext().ensureActive()
         if (thumbnail != null) {
@@ -53,7 +59,7 @@ class InlineImages<T : Any> internal constructor(scope: CoroutineScope, private 
             if (previous == null && fallback) cached(file.url)?.let { return it }
             try {
                 val image = previous ?: load(thumbnail.path) {
-                    downloads.thumbnail(thumbnail) { decode(it, thumbnail.path) }
+                    downloads.streamThumbnail(thumbnail) { decode(it, thumbnail.path) }
                 }
                 if (!fallback || acceptThumbnail(image)) return image
             } catch (e: CancellationException) {
@@ -87,6 +93,12 @@ class SmallImages<T : Any> internal constructor(scope: CoroutineScope, private v
                 currentCoroutineContext().ensureActive()
                 cache[path] = image
                 if (cache.size > capacity) cache.remove(cache.keys.first())
+                // Large SVGs share a byte budget as well as the six-entry workspace limit.
+                if (image is SvgPreview) {
+                    while (cache.values.sumOf { (it as? SvgPreview)?.byteCount ?: 0 } > 12 * 1024 * 1024) {
+                        cache.remove(cache.keys.first())
+                    }
+                }
                 failures.remove(path)
                 image
             } catch (_: Exception) {

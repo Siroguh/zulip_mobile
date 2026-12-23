@@ -70,8 +70,8 @@ class ReviewUploadsTest {
         assertEquals(listOf(Attachment("Welcome loop.GIF", gif)), body.reviewUploadChoices(host))
         assertTrue(body.previewRuns.none { it.image != null })
         assertTrue(local("https://$host$gif").reviewUploadChoices("elsewhere.example.org").isEmpty())
-        val many = (1..9).joinToString("\n") { "![](user_uploads/7/$it.png)" }
-        assertEquals((1..6).map { "$it.png" }, local(many).reviewUploadChoices(host).map { it.name })
+        val many = (1..301).joinToString("\n") { "![](user_uploads/7/$it.png)" }
+        assertEquals((1..300).map { "$it.png" }, local(many).reviewUploadChoices(host).map { it.name })
     }
 
     @Test fun `a closed spoiler cannot expose a writer choice or take a visible preview slot`() {
@@ -82,9 +82,9 @@ class ReviewUploadsTest {
         assertEquals(art, spoiler.body.filterIsInstance<Block.ImagePreview>().single().image.original)
         assertEquals(webp, blocks.filterIsInstance<Block.ImagePreview>().single().image.original)
         assertEquals(listOf(webp), body.reviewUploadChoices(host).map { it.url })
-        val full = local(hidden + (1..6).joinToString("") { "\n/user_uploads/7/$it.gif" })
+        val full = local(hidden + (1..MESSAGE_IMAGE_LIMIT).joinToString("") { "\n/user_uploads/7/$it.gif" })
         val limited = requireNotNull(full.uploadReviewBlocks(host))
-        assertEquals(6, limited.filterIsInstance<Block.ImagePreview>().size)
+        assertEquals(MESSAGE_IMAGE_LIMIT, limited.filterIsInstance<Block.ImagePreview>().size)
         assertTrue(limited.filterIsInstance<Block.Spoiler>().single().body.none { it is Block.ImagePreview })
     }
 

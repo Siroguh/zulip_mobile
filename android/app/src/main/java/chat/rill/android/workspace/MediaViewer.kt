@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,7 +49,6 @@ internal suspend fun decodeImage(source: ImageDecoder.Source, software: Boolean 
 
 /** Keep the exact original for the current page, not the scaled preview or a storage URL. */
 internal class MediaOriginal(private val downloads: Downloads, private val file: Attachment) {
-    @Volatile var image: ByteArray? = null
     private var playback: ParcelFileDescriptor? = null
 
     @Synchronized fun replacePlayback(descriptor: ParcelFileDescriptor?) {
@@ -57,7 +57,6 @@ internal class MediaOriginal(private val downloads: Downloads, private val file:
     }
 
     suspend fun write(output: OutputStream) {
-        image?.let { return output.write(it) }
         val descriptor = synchronized(this) { playback?.dup() } ?: return downloads.temporaryCopy(file, output)
         descriptor.use {
             val buffer = ByteArray(64 * 1024)
@@ -75,8 +74,9 @@ internal class MediaOriginal(private val downloads: Downloads, private val file:
 }
 
 @Composable
-internal fun MediaViewer(downloads: Downloads, file: Attachment, gallery: List<Attachment>, origin: String,
+internal fun MediaViewer(downloads: Downloads, panel: DownloadPanel, gallery: List<Attachment>, origin: String,
                          browse: (() -> Unit)?, select: (Attachment) -> Unit, save: () -> Unit) {
+    val file = panel.attachment
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val original = remember(downloads, file) { MediaOriginal(downloads, file) }
@@ -93,7 +93,7 @@ internal fun MediaViewer(downloads: Downloads, file: Attachment, gallery: List<A
                 }
                 HorizontalDivider(color = palette.outlineVariant)
                 key(original) {
-                    if (file.isImage) Preview(downloads, file, original) else Playback(downloads, file, original)
+                    if (file.isImage) Preview(downloads, file, original) else Playback(downloads, file, original, panel.playVideo)
                 }
                 HorizontalDivider(color = palette.outlineVariant)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -125,15 +125,14 @@ internal fun MediaViewer(downloads: Downloads, file: Attachment, gallery: List<A
 
 @Composable
 private fun ColumnScope.Preview(downloads: Downloads, file: Attachment, original: MediaOriginal) {
+    val context = LocalContext.current.applicationContext
     var picture by remember { mutableStateOf<UploadImage?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(attempt) {
         error = null
         try {
-            val bytes = downloads.preview(file)
-            original.image = bytes
-            picture = decodeUpload(bytes, 2048)
+            picture = decodeUpload(context.cacheDir, { downloads.preview(file, it) }, original)
         } catch (_: PreviewLimitExceeded) {
             error = R.string.large_image
         } catch (_: Exception) {

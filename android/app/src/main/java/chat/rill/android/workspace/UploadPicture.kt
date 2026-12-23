@@ -1,7 +1,9 @@
 package chat.rill.android.workspace
 
+import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
+import android.os.ParcelFileDescriptor
 import android.widget.ImageView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -10,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -20,23 +23,51 @@ import androidx.lifecycle.compose.currentStateAsState
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.Attachment
+import chat.rill.core.PreviewTransfer
 import chat.rill.core.Thumbnail
+import java.io.File
 import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import kotlinx.coroutines.*
 
 internal val LocalAutoplayImages = compositionLocalOf { false }
 
 /** Only animated images need their encoded bytes after decoding the first frame.
  * Each visible player owns its drawable; two views never share playback or callbacks. */
-internal class UploadImage(bitmap: ImageBitmap, val animation: ByteArray?) : CachedImage(bitmap) {
-    override val bytes get() = super.bytes + (animation?.size ?: 0)
+internal class UploadImage(bitmap: ImageBitmap, val animation: ByteBuffer?) : CachedImage(bitmap) {
+    override val bytes get() = super.bytes + (animation?.remaining() ?: 0)
 }
 
 internal suspend fun decodeUpload(bytes: ByteArray, maxSide: Int): UploadImage {
     var animated = false
     val still = decodeImage(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), maxSide = maxSide) { animated = true }
-    return UploadImage(still, bytes.takeIf { animated })
+    return UploadImage(still, if (animated) ByteBuffer.wrap(bytes) else null)
 }
+
+internal suspend fun decodeUpload(directory: File, write: PreviewTransfer, original: MediaOriginal? = null): UploadImage =
+    withPreviewFile(directory, write) { file ->
+        // Give codecs that need contiguous input (notably WebP) a direct memory
+        // view of the file, so even the first frame needs no full encoded copy.
+        val encoded = file.channel.map(FileChannel.MapMode.READ_ONLY, 0, file.length())
+        val source = ImageDecoder.createSource(encoded.duplicate())
+        val side = if (original == null) INLINE_IMAGE_SIDE else FULL_IMAGE_SIDE
+        var animated = false
+        val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            animated = info.isAnimated
+            val (width, height) = previewDimensions(info.size.width, info.size.height, side, animated)
+            decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+            decoder.setTargetSize(width, height)
+        }.asImageBitmap()
+        currentCoroutineContext().ensureActive()
+        // Android continues reading an animation during playback. Share the file-backed
+        // bytes between independent players, without retaining an open stream per row.
+        val frames = encoded.takeIf { animated }
+        if (original != null) withContext(Dispatchers.Main.immediate) {
+            ensureActive()
+            original.replacePlayback(ParcelFileDescriptor.dup(file.fd))
+        }
+        UploadImage(bitmap, frames)
+    }
 
 @Composable
 internal fun BoxScope.UploadPicture(picture: UploadImage, label: String, modifier: Modifier, variant: Thumbnail? = null,
@@ -68,9 +99,10 @@ internal fun BoxScope.UploadPicture(picture: UploadImage, label: String, modifie
                 return@LaunchedEffect
             }
             drawable = withContext(Dispatchers.IO) {
-                val source = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+                val source = ImageDecoder.createSource(bytes.duplicate())
                 ImageDecoder.decodeDrawable(source) { decoder, _, _ ->
                     // The first frame already passed the dimension limits and downsampling.
+                    decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
                     decoder.setTargetSize(frames.bitmap.width, frames.bitmap.height)
                 } as AnimatedImageDrawable
             }

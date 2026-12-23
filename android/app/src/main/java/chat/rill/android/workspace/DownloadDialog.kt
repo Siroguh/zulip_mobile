@@ -60,7 +60,7 @@ internal fun DownloadDialog(store: WorkspaceStore, workspace: Workspace, demo: B
             }
         }
         val browse = openMedia.takeIf { owned == null && lookup == null && file in gallery }
-        MediaViewer(downloads, file, gallery, if (demo) "" else "https://$organization", browse,
+        MediaViewer(downloads, panel, gallery, if (demo) "" else "https://$organization", browse,
             if (overview) store.lookup::selectMedia else downloads::switchMedia) {
             picker.launch(panel.attachment.name)
         }

@@ -9,7 +9,7 @@ class LinkedMedia private constructor(val organization: String, val path: String
     enum class Kind { Image, VideoThumbnail, VideoFrame }
 
     companion object {
-        const val BYTE_LIMIT = 2 * 1024 * 1024
+        const val BYTE_LIMIT = 8 * 1024 * 1024
         private val proxy = Regex("""/external_content/[a-f0-9]{40}/([a-f0-9]+)""")
 
         fun from(image: InlineImage, organization: String): LinkedMedia? {

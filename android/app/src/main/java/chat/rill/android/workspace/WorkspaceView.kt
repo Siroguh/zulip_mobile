@@ -96,7 +96,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
         LocalEmptyTopic provides (state.topicRules.emptyLabel ?: stringResource(R.string.no_topic)),
         LocalClock provides rememberClock(preferences),
         LocalSmallImages provides remember(store) { store.downloads.workspacePictures() },
-        LocalThumbnails provides remember(store) { ThumbnailCache(store.downloads) },
+        LocalThumbnails provides remember(store) { ThumbnailCache(store.downloads, context.cacheDir) },
         LocalProfiles provides store.profiles, LocalUserGroups provides store.groups, LocalConversationLinks provides store.links) {
         WorkspaceContent(store, session, state, preferences, pause, unreadElsewhere, switchAccount, signOut, signInAgain) { reconnect++ }
         ConversationSearchDialog(store.conversationSearch)
@@ -472,12 +472,12 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             }
         }
         if (state.mutesLoaded || screen is Screen.Topics || screen == Screen.Home(Tab.Channels)) key(state.visit) {
-            if (transcript)
+            if (transcript) CompositionLocalProvider(LocalVideoPreviews provides LocalThumbnails.current.videos.takeUnless { disconnected }) {
                 Transcript(state, store, availability.statuses, transcriptList, searching = filtering, expanded = writing, page, messageFocus, replyFocus, ::replyTo, refresh) {
                     store.lookup.close()
                     expanded = true
                 }
-            else if (screen is Screen.Home && state.feed != null && remember(filter?.text) { Search(filter?.text.orEmpty()).hasFilters }) {
+            } else if (screen is Screen.Home && state.feed != null && remember(filter?.text) { Search(filter?.text.orEmpty()).hasFilters }) {
                 Text(stringResource(R.string.search_run_filters), style = type.bodySmall, color = palette.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             } else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter?.text.orEmpty().trim(), dispatch,

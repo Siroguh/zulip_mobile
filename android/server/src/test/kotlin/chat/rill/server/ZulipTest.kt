@@ -6301,7 +6301,9 @@ class ZulipTest {
             if (feed is Feed.Results) assertTrue(row.body.previewRuns.any { it.highlight })
             assertEquals(listOf(rocket), files(row))
         }
-        val images = Downloads(demo, this).inlineImages { data, path -> path to data }
+        val images = Downloads(demo, this).inlineImages { write, path ->
+            path to java.io.ByteArrayOutputStream().also { write(it) }.toByteArray()
+        }
         for (file in files(sam) + rocket) {
             val (path, bytes) = images.image(file, null)
             assertEquals(file.url, path)
@@ -6326,7 +6328,9 @@ class ZulipTest {
             server.reply(fixture("file-access"))
             server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/octet-stream")
                 .body(okio.Buffer().write(bytes)).build())
-            val images = Downloads(client, this).inlineImages { data, source -> source to data }
+            val images = Downloads(client, this).inlineImages { write, source ->
+                source to java.io.ByteArrayOutputStream().also { write(it) }.toByteArray()
+            }
             val (source, received) = images.image(thumbnail.file, thumbnail)
             assertEquals(file, source)
             assertArrayEquals(bytes, received)
@@ -6336,6 +6340,31 @@ class ZulipTest {
                 assertNotNull(request.headers["Authorization"])
             }
             assertNull(server.takeRequest().headers["Authorization"])
+        }
+    }
+
+    @Test fun `preview lookup and signed file use minute timeouts while manual save keeps its original client`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val seconds = java.util.concurrent.TimeUnit.SECONDS
+            val timeouts = java.util.concurrent.CopyOnWriteArrayList<Long>()
+            val http = okhttp3.OkHttpClient.Builder().callTimeout(25, seconds).addInterceptor { chain ->
+                timeouts.add(seconds.convert(chain.call().timeout().timeoutNanos(), java.util.concurrent.TimeUnit.NANOSECONDS))
+                chain.proceed(chain.request())
+            }.build()
+            val client = DownloadApi(Api(http, server.url("/").toString().dropLast(1), account))
+            val file = Attachment("display.png", "/user_uploads/1/a/stored.png")
+            val output = java.io.ByteArrayOutputStream()
+            for (preview in listOf(true, false)) {
+                server.reply(fixture("file-access"))
+                server.reply("file")
+                if (preview) Downloads(client, this).preview(file, output)
+                else client.download(file.url, output) { _, _ -> }
+                assertNotNull(server.takeRequest().headers["Authorization"])
+                assertNull(server.takeRequest().headers["Authorization"])
+            }
+            assertEquals("filefile", output.toString("UTF-8"))
+            assertEquals(listOf(60L, 60L, 25L, 0L), timeouts)
         }
     }
 

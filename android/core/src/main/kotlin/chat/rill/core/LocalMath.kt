@@ -4,7 +4,7 @@ package chat.rill.core
  * Leave unfamiliar TeX intact so a preview never silently changes the expression. */
 internal fun localMath(source: String, display: Boolean): String {
     val mode = if (display) " display=\"block\"" else ""
-    val body = if (source.length <= 512) LocalFormula(source, display).row(0) else null
+    val body = if (source.length <= MAX_MATH_SOURCE) LocalFormula(source, display).row(0) else null
     val math = "<span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\"$mode>" +
         "<semantics>${body.orEmpty()}<annotation encoding=\"application/x-tex\">${source.escaped()}</annotation></semantics></math></span></span>"
     return if (display) "<span class=\"katex-display\">$math</span>" else math
@@ -18,6 +18,10 @@ private val mathSymbols = mapOf("infty" to "∞", "forall" to "∀", "exists" to
 private class LocalFormula(private val source: String, private val display: Boolean) {
     private enum class Cell { Matrix, Left, Right, Center }
     private var cursor = 0
+    private var atoms = MAX_MATH_NODES
+    private fun skipSpaces() {
+        while (source.getOrNull(cursor)?.isWhitespace() == true) cursor++
+    }
     private fun take(c: Char): Boolean {
         if (source.getOrNull(cursor) != c) return false
         cursor++
@@ -68,12 +72,16 @@ private class LocalFormula(private val source: String, private val display: Bool
         val single = environment.startsWith("equation")
         val centered = single || environment.startsWith("gather")
         cursor += environment.length + 2
-        if (fence == null && source.substring(cursor).trimStart().startsWith('[')) return null
+        skipSpaces()
+        if (fence == null && source.getOrNull(cursor) == '[') return null
         val end = "\\end{$environment}"
         val body = StringBuilder()
         val cells = StringBuilder()
         var columns = 0
+        var rows = 1
+        var count = 0
         while (true) {
+            if (rows > MAX_GRID_SIDE || columns >= MAX_GRID_SIDE || ++count > MAX_GRID_CELLS) return null
             val cell = when {
                 fence != null -> Cell.Matrix
                 centered -> Cell.Center
@@ -94,7 +102,7 @@ private class LocalFormula(private val source: String, private val display: Bool
                 val tag = equationTag.matchAt(source, cursor)
                 if (suppress != null) { cursor += suppress.length; numbered = false }
                 if (tag != null) { cursor += tag.value.length; numbered = true }
-                while (source.getOrNull(cursor)?.isWhitespace() == true) cursor++
+                skipSpaces()
             }
             body.append("<mtr>")
             if (numbered) body.append("""<mtd class="mtr-glue"></mtd>""")
@@ -106,11 +114,13 @@ private class LocalFormula(private val source: String, private val display: Bool
                     if (single) return null
                     cursor += 2
                     // A row-spacing option is not a cell containing a bracketed value.
-                    if (source.substring(cursor).trimStart().startsWith('[')) return null
-                    if (fence == null && source.substring(cursor).trimStart().startsWith(end)) {
-                        cursor = source.indexOf(end, cursor) + end.length
+                    skipSpaces()
+                    if (source.getOrNull(cursor) == '[') return null
+                    if (fence == null && source.startsWith(end, cursor)) {
+                        cursor += end.length
                         break
                     }
+                    rows++
                     cells.clear()
                     columns = 0
                 }
@@ -135,7 +145,7 @@ private class LocalFormula(private val source: String, private val display: Bool
     }
 
     private fun atom(depth: Int): String? {
-        if (cursor >= source.length) return null
+        if (cursor >= source.length || --atoms < 0) return null
         val c = source[cursor++]
         return when {
             c == '{' -> row(depth + 1)

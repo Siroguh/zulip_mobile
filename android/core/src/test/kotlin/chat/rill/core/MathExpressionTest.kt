@@ -14,8 +14,10 @@ class MathExpressionTest {
         assertEquals("See \n```math\nx^2\n```\n!", block.current.text)
         val ticks = html.replace("x^2", "x\n```\ny")
         assertEquals("See \n````math\nx\n```\ny\n````\n!", selection.pasteFormula(ticks, "xy")!!.current.text)
+        val long = "a".repeat(32_768)
+        assertEquals("See \$\$$long\$\$!", selection.pasteFormula(html.replace("x^2", long), "x2")!!.current.text)
         for (mixed in listOf("also $html", "$html<img src='image'>", "$html$html", html.replace("x-tex", "xml"),
-            html.replace("x^2", "a".repeat(4097)), html.replace("x^2", " "))) assertNull(selection.pasteFormula(mixed, "x2"))
+            html.replace("x^2", long + "a"), html.replace("x^2", " "))) assertNull(selection.pasteFormula(mixed, "x2"))
         for (prefix in listOf("`", "```mermaid\n", "[label](", "\\")) assertNull(Selection(prefix, prefix.length).pasteFormula(html, "x2"))
     }
 
@@ -52,6 +54,43 @@ class MathExpressionTest {
         val fraction = (display.layout as MathNode.Row).items.first() as MathNode.Fraction
         assertNotNull((fraction.top as MathNode.Scripts).sup)
         assertNotNull((fraction.bottom as MathNode.Scripts).sub)
+    }
+
+    @Test fun `a long lesson keeps 256 native formulas and the remaining source without hidden duplicates`() {
+        val html = (1..257).joinToString("") { localMath("x_$it", display = false) }
+        val spans = (MessageBody("<p>$html</p>").blocks.single() as Block.Paragraph).spans
+        assertEquals((1..257).map { "x_$it" }, spans.map { it.text })
+        assertEquals(256, spans.count { it.math?.layout != null })
+        assertNull(spans.last().math)
+    }
+
+    @Test fun `large local grids honor independent side cell and TeX limits`() {
+        fun grid(rows: Int, columns: Int, length: Int = 0): MathNode? {
+            val row = List(columns) { "x" }.joinToString(" & ")
+            val cells = List(rows) { row }.joinToString(" \\\\ ")
+            val source = "\\begin{bmatrix}$cells\\end{bmatrix}".padEnd(length)
+            val math = (MessageBody(localMath(source, true)).blocks.single() as Block.Paragraph).spans.single().math!!
+            assertEquals(source, math.source)
+            return math.layout
+        }
+        val matrix = grid(32, 32, 32_768) as MathNode.Matrix
+        assertEquals(MatrixFence.Square, matrix.fence)
+        assertEquals(List(32) { 32 }, matrix.rows.map { it.size })
+        assertNotNull(grid(64, 16))
+        assertNotNull(grid(16, 64))
+        assertNull(grid(65, 1))
+        assertNull(grid(1, 65))
+        assertNull(grid(33, 32))
+        assertNull(grid(1, 1, 32_769))
+    }
+
+    @Test fun `long serial and recursive inputs stop before unbounded local MathML expansion`() {
+        for (source in listOf("x".repeat(32_768), "\\sqrt{".repeat(3000) + "x" + "}".repeat(3000))) {
+            val html = localMath(source, true)
+            assertFalse("<mrow>" in html)
+            val math = (MessageBody(html).blocks.single() as Block.Paragraph).spans.single().math!!
+            assertEquals(MathExpression(source, true, null), math)
+        }
     }
 
     @Test fun `double struck letters and digits preserve Unicode exceptions and reject unsupported variants`() {
@@ -154,8 +193,8 @@ class MathExpressionTest {
         val table = "<mtable>$row</mtable>"
         for (invalid in listOf(table.replace("<mtd>", "<mtd columnspan='2'>"), table.replace("<mtable>", "<mtable columnlines='solid'>"),
             table.replace("<mtable>", "<mtable columnalign='right'>"), table.replace("<mi>x</mi>", "<mstyle scriptlevel='1'><mi>x</mi></mstyle>"),
-            "<mtable>$row<mtr>$cell$cell</mtr></mtable>", "<mtable>${row.repeat(11)}</mtable>",
-            "<mtable>${("<mtr>${cell.repeat(7)}</mtr>").repeat(6)}</mtable>", "<mtable>−$row</mtable>",
+            "<mtable>$row<mtr>$cell$cell</mtr></mtable>", "<mtable>${row.repeat(65)}</mtable>",
+            "<mtable>${("<mtr>${cell.repeat(33)}</mtr>").repeat(32)}</mtable>", "<mtable>−$row</mtable>",
             "<mrow><mo fence='true'>[</mo>$table<mo fence='true'>)</mo></mrow>",
             "<mrow><mo fence='true'>[</mo>${table.replace("<mi>x</mi>", "<invalid/>")}<mo fence='true'>]</mo></mrow>")) {
             val formula = expression(invalid, "original", true).math!!
@@ -166,9 +205,12 @@ class MathExpressionTest {
 
     @Test fun `unsupported or oversized math always retains the full source instead of partial notation`() {
         val source = "first\n```\nlast"
+        val large = expression("<mrow>" + "<mn>1</mn>".repeat(4095) + "</mrow>", "1".repeat(4095)).math!!
+        assertEquals(4095, (large.layout as MathNode.Row).items.size)
         for (invalid in listOf("<msup><mi>x</mi></msup>", "<mrow><mi>x</mi><unknown>+</unknown></mrow>",
             "<mover accent='true'><mi>x</mi><mo>⃗</mo></mover>", "<mrow>".repeat(18) + "<mn>1</mn>" + "</mrow>".repeat(18),
-            "<mrow>" + "<mn>1</mn>".repeat(193) + "</mrow>", "<mfrac linethickness='0'><mn>1</mn><mn>2</mn></mfrac>")) {
+            "<mrow>" + "<mn>1</mn>".repeat(4096) + "</mrow>", "<mi>${"x".repeat(8193)}</mi>",
+            "<mfrac linethickness='0'><mn>1</mn><mn>2</mn></mfrac>")) {
             val math = expression(invalid, source, true).math!!
             assertNull(math.layout)
             assertEquals("````math\n$source\n````", math.markdown)

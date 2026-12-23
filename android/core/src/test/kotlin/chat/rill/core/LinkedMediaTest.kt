@@ -49,7 +49,7 @@ class LinkedMediaTest {
         assertNull(LinkedMedia.from(MessageBody(html, hideImages = true).blocks.single() as Block.LinkPreview, organization))
     }
 
-    @Test fun `video sources share the six image budget and stay inside their spoiler`() {
+    @Test fun `video sources share the image budget and stay inside their spoiler`() {
         val href = "https://media.example.org/clip.mp4"
         val video = """<div class="message_inline_image message_inline_video"><a href="$href"><video preload="metadata" src="${proxy(href)}"></video></a></div>"""
         val body = MessageBody("""<div class="spoiler-block"><div class="spoiler-header">Details</div>
@@ -59,9 +59,9 @@ class LinkedMediaTest {
         val paragraph = (body.blocks.single() as Block.Spoiler).body.single() as Block.Paragraph
         val frame = LinkedMedia.from(paragraph.spans.single().image!!, organization)
         assertEquals(LinkedMedia.Kind.VideoFrame, frame?.kind)
-        val mix = MessageBody(video.repeat(6) + """<div class="message_inline_image"><a href="$image"><img src="${proxy(image)}"></a></div>""")
+        val mix = MessageBody(video.repeat(MESSAGE_IMAGE_LIMIT) + """<div class="message_inline_image"><a href="$image"><img src="${proxy(image)}"></a></div>""")
         val spans = mix.blocks.map { (it as Block.Paragraph).spans.single() }
-        assertEquals(6, spans.count { it.image?.let { row -> LinkedMedia.from(row, organization) } != null })
+        assertEquals(MESSAGE_IMAGE_LIMIT, spans.count { it.image?.let { row -> LinkedMedia.from(row, organization) } != null })
         assertEquals(image, spans.last().href)
         assertTrue(mix.images(organization).isEmpty())
     }

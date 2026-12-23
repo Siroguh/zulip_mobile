@@ -4,12 +4,12 @@ package chat.rill.core
 val ChatClient.uploadHost get() = webOrigin.removePrefix("https://")
 
 /** Use only the original link for file identity. An img src can name a spinner, a proxy,
- * or an unrelated file. It can supply a thumbnail only after Thumbnail.from checks it. */
+ * or an unrelated file. It can supply a thumbnail only after matching the upload. */
 fun previewUpload(href: String, organization: String): Attachment? {
     if (href.length > 4096) return null
     val file = uploadLink(href, organization) ?: return null
     if (file.url.length > 4096) return null
-    return file.takeIf { it.isImage || it.name.endsWith(".svg", ignoreCase = true) }
+    return file.takeIf { it.isImage || it.isVideo || it.name.endsWith(".svg", ignoreCase = true) }
 }
 
 /** A presentation copy for live rows. Keep the server's text, gallery, print and
@@ -26,11 +26,15 @@ fun MessageBody.uploadReviewBlocks(organization: String): List<Block>? =
  * spoiler's files or pass any source, link, thumbnail or label to a download client. */
 fun MessageBody.reviewUploadChoices(organization: String): List<Attachment> =
     uploadReviewBlocks(organization)?.visibleLinks {}.orEmpty().asSequence()
-        .mapNotNull { previewUpload(it, organization) }.distinctBy { it.url }.take(MESSAGE_IMAGE_LIMIT).toList()
+        .mapNotNull { previewUpload(it, organization) }.filterNot { it.isVideo }
+        .distinctBy { it.url }.take(MESSAGE_IMAGE_LIMIT).toList()
 
 private class UploadPreviews(val organization: String, val uploadsOnly: Boolean = false) {
     private val shown = mutableSetOf<String>()
     private var remaining = MESSAGE_IMAGE_LIMIT
+
+    // Reviews opt in to uploaded images only. Video stills and playback belong to live rows.
+    private fun upload(href: String) = previewUpload(href, organization)?.takeUnless { uploadsOnly && it.isVideo }
 
     // A spoiler owns its own metadata. Its previews stay inside the expandable body,
     // but even if every spoiler is open the entire row has a single image budget.
@@ -38,7 +42,11 @@ private class UploadPreviews(val organization: String, val uploadsOnly: Boolean 
         val metadata = mutableMapOf<String, InlineImage>()
         blocks.visibleLinks { image ->
             if (image.src.isBlank()) return@visibleLinks
-            val file = previewUpload(image.original, organization) ?: return@visibleLinks
+            val file = upload(image.original) ?: return@visibleLinks
+            if (file.isVideo) {
+                if (Thumbnail.video(image, organization) != null) metadata[file.url] = image
+                return@visibleLinks
+            }
             val previous = metadata[file.url]
             if (previous == null || Thumbnail.from(image, organization) != null ||
                 image.pending && Thumbnail.from(previous, organization) == null) metadata[file.url] = image
@@ -46,7 +54,7 @@ private class UploadPreviews(val organization: String, val uploadsOnly: Boolean 
 
         fun preview(run: Run): InlineImage? {
             if (remaining == 0) return null
-            val file = run.href?.let { previewUpload(it, organization) }
+            val file = run.href?.let(::upload)
             if (file == null) return linked(run.image)
             if (!shown.add(file.url)) return null
             remaining--
@@ -125,7 +133,7 @@ private class UploadPreviews(val organization: String, val uploadsOnly: Boolean 
     private fun standalone(line: List<Run>): String? {
         if (line.isEmpty() || line.any { it.href != null || it.code || it.mention != null || it.image != null }) return null
         val text = line.joinToString("") { it.text }.trim()
-        if (text.any { it.isWhitespace() } || previewUpload(text, organization) == null) return null
+        if (text.any { it.isWhitespace() } || upload(text) == null) return null
         return text
     }
 }

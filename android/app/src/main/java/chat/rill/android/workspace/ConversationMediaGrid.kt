@@ -71,8 +71,10 @@ private fun MediaTile(item: GalleryItem, thumbnail: Thumbnail?, open: () -> Unit
     val kind = stringResource(if (file.isVideo) R.string.media_video else R.string.media_image)
     Column(Modifier.clip(control).border(1.dp, palette.outlineVariant, control)
         .clickable(onClickLabel = stringResource(R.string.open_image, file.name), role = Role.Button, onClick = open)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.45f).background(palette.surfaceContainer), contentAlignment = Alignment.Center) {
-            val preview = thumbnail?.let { rememberThumbnail(it) }
+        val viewport = remember { PreviewViewport() }
+        Box(Modifier.fillMaxWidth().aspectRatio(1.45f).then(viewport.modifier).background(palette.surfaceContainer), contentAlignment = Alignment.Center) {
+            if (!viewport.visible) return@Box
+            val preview = thumbnail?.let { rememberPicture(it.file, it, fallback = false, visible = true) }
             val bitmap = preview?.first?.bitmap
             when {
                 bitmap != null -> Image(bitmap, kind, Modifier.fillMaxSize())

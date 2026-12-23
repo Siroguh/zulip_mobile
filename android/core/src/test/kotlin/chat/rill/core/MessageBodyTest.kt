@@ -54,8 +54,8 @@ class MessageBodyTest {
     @Test fun `Mermaid respects explicit tags and search matches and defers excess diagrams without losing source`() {
         fun code(lang: String, text: String = "flowchart LR; A --&gt; B") =
             """<div class="codehilite" data-code-language="$lang"><pre><code>$text</code></pre></div>"""
-        val blocks = MessageBody(code("text") + code("Mermaid") + code("mermaid") + code("mermaid")).blocks.filterIsInstance<Block.Code>()
-        assertEquals(listOf(false, true, true, false), blocks.map { it.showDiagram })
+        val blocks = MessageBody(code("text") + code("Mermaid") + code("mermaid").repeat(100)).blocks.filterIsInstance<Block.Code>()
+        assertEquals(listOf(false) + List(100) { true } + false, blocks.map { it.showDiagram })
         assertTrue(blocks.last().mermaid)
         assertEquals("flowchart LR; A --> B", blocks.last().text)
         val match = MessageBody(code("mermaid", "graph TD; A --&gt; <span class='highlight'>B</span>")).blocks.single() as Block.Code
@@ -64,17 +64,17 @@ class MessageBodyTest {
         assertEquals("graph TD; A --> B", match.text)
     }
 
-    @Test fun `pending inline images ignore the spinner and share the six image render budget`() {
+    @Test fun `pending inline images ignore the spinner and share the 300 image render budget`() {
         val tag = """<img class="inline-image image-loading-placeholder" alt="Slide" src="https://elsewhere.org/spinner.svg"
             data-original-src="/user_uploads/1/a/slide%201.png" data-original-dimensions="960x600">"""
-        val images = MessageBody("<p>${tag.repeat(7)}</p>").blocks.filterIsInstance<Block.Paragraph>().flatMap { it.spans }.mapNotNull { it.image }
+        val images = MessageBody("<p>${tag.repeat(301)}</p>").blocks.filterIsInstance<Block.Paragraph>().flatMap { it.spans }.mapNotNull { it.image }
         val first = images.first()
         val format = "840x560.webp"
         assertNull(Thumbnail.from(first, "example.org"))
         assertNull(Thumbnail.from(first, "example.org", "../photo.png"))
         assertNull(Thumbnail.from(first.copy(original = "https://elsewhere.org${first.original}"), "example.org", format))
         val previews = images.mapNotNull { Thumbnail.from(it, "example.org", format) }
-        assertEquals(6, previews.size)
+        assertEquals(300, previews.size)
         assertTrue(previews.all { it.pending && it.path == "/user_uploads/thumbnail/1/a/slide%201.png/$format" })
     }
 
@@ -144,11 +144,16 @@ class MessageBodyTest {
         assertTrue(body.visibleLinks().isEmpty())
     }
 
-    @Test fun `excessive syntax markup falls back to complete copyable code`() {
-        val tokens = """<span class="k">if</span> <span class="mi">2</span> """.repeat(300)
+    @Test fun `large code blocks keep 25600 styled runs and excessive markup falls back to complete copyable code`() {
+        val tokens = """<span class="k">if</span> <span class="mi">2</span> """.repeat(12_800)
+        val source = "if 2 ".repeat(12_800)
+        val code = MessageBody("<pre>$tokens\n</pre>").blocks.single() as Block.Code
+        assertEquals(source, code.text)
+        assertEquals(25_600, code.spans.size)
+        assertEquals(CodeSpan(source.length - 2, source.length - 1, Syntax.Number), code.spans.last())
         val deep = "<span class=\"k\">".repeat(50) + "if" + "</span>".repeat(50)
-        val body = MessageBody("<pre>$tokens</pre><pre>$deep</pre>")
-        assertEquals(listOf(Block.Code("", "if 2 ".repeat(300)), Block.Code("", "if")), body.blocks)
+        val body = MessageBody("<pre>$tokens<span class='k'>end</span></pre><pre>$deep</pre>")
+        assertEquals(listOf(Block.Code("", source + "end"), Block.Code("", "if")), body.blocks)
     }
 
     @Test fun `inline styles preserve user IDs, link text, emoji, breaks and timestamps`() {

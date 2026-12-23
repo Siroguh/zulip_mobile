@@ -148,15 +148,15 @@ class UploadPreviewsTest {
         assertEquals(path.replace("loop.GIF", "still.jpg"), edit.body.liveBlocks(host).filterIsInstance<Block.ImagePreview>().single().image.original)
     }
 
-    @Test fun `proxy cards, SVGs and rasters share six slots and keep excess files accessible`() {
+    @Test fun `proxy cards, SVGs and rasters share 300 slots and keep excess files accessible`() {
         val url = "https://media.example.org/cover.jpg"
         val proxy = "/external_content/" + "a".repeat(40) + "/" + url.encodeToByteArray().toHexString()
         val card = """<div class="embed-video message_inline_image"><a href="https://video.example.org/watch"><img src="$proxy"></a></div>"""
-        val links = (1..9).joinToString("") { """<a href="/user_uploads/7/a/$it.png">$it</a><br>""" }
+        val links = (1..301).joinToString("") { """<a href="/user_uploads/7/a/$it.png">$it</a><br>""" }
         val blocks = MessageBody(card + "<p>/user_uploads/7/a/art.svg</p><p>$links</p>").liveBlocks(host)
         assertNotNull(LinkedMedia.from(blocks.first() as Block.LinkPreview, host))
-        assertEquals(5, blocks.filterIsInstance<Block.ImagePreview>().size)
-        assertEquals(10, blocks.filterIsInstance<Block.Paragraph>().flatMap { it.spans }.count { it.href != null })
+        assertEquals(299, blocks.filterIsInstance<Block.ImagePreview>().size)
+        assertEquals(302, blocks.filterIsInstance<Block.Paragraph>().flatMap { it.spans }.count { it.href != null })
     }
 
     private class Files : DownloadClient {
@@ -174,13 +174,19 @@ class UploadPreviewsTest {
         override suspend fun downloadAvatar(url: String, output: OutputStream) = error("not an avatar")
     }
 
+    private suspend fun PreviewTransfer.singleByte(): Int {
+        val output = PreviewBuffer(1)
+        invoke(output)
+        return output.toByteArray().single().toInt()
+    }
+
     @Test fun `visible rows share one original and decode until the last reader leaves`() = runTest {
         val files = Files()
         val file = requireNotNull(previewUpload(path, host))
         val started = CompletableDeferred<Unit>()
         val finish = CompletableDeferred<Unit>()
         var decodes = 0
-        val images = Downloads(files, this).inlineImages { _, _ -> decodes++; Any() }
+        val images = Downloads(files, this).inlineImages { write, _ -> write.singleByte(); decodes++; Any() }
         files.fetch = { output, _ -> started.complete(Unit); finish.await(); output.write(42) }
         val first = async { images.image(file, null) }
         started.await()
@@ -209,7 +215,7 @@ class UploadPreviewsTest {
     @Test fun `thumbnail readers share a failure and only eligible rows join the bare original`() = runTest {
         val files = Files()
         val target = requireNotNull(Thumbnail.from(InlineImage(path, thumb, null), host))
-        val images = Downloads(files, this).inlineImages { _, _ -> Any() }
+        val images = Downloads(files, this).inlineImages { write, _ -> write.singleByte(); Any() }
         val failed = CompletableDeferred<Unit>()
         val started = CompletableDeferred<Unit>()
         val finish = CompletableDeferred<Unit>()
@@ -233,8 +239,8 @@ class UploadPreviewsTest {
         val finish = CompletableDeferred<Unit>()
         val first = Files().apply { thumb = { finish.await(); it.write(1) } }
         val second = Files()
-        val left = Downloads(first, this).inlineImages { data, _ -> data.single().toInt() }
-        val right = Downloads(second, this).inlineImages { data, _ -> data.single().toInt() }
+        val left = Downloads(first, this).inlineImages { write, _ -> write.singleByte() }
+        val right = Downloads(second, this).inlineImages { write, _ -> write.singleByte() }
         val row = async(start = CoroutineStart.UNDISPATCHED) { left.image(target.file, target) }
         assertEquals(7, right.image(target.file, target))
         finish.complete(Unit)
@@ -254,8 +260,8 @@ class UploadPreviewsTest {
         assertFalse(requireNotNull(Thumbnail.from(gif, host)).webPOnDemand(gif))
         val files = Files()
         val cache = mutableMapOf<String, Int>()
-        val previews = Downloads(files, this).inlineImages(cache::get, { key, value -> cache[key] = value }) { data, _ ->
-            data.single().toInt()
+        val previews = Downloads(files, this).inlineImages(cache::get, { key, value -> cache[key] = value }) { write, _ ->
+            write.singleByte()
         }
         assertEquals(7, previews.image(target.file, target))
         assertEquals(listOf(source), files.requested)
@@ -267,9 +273,10 @@ class UploadPreviewsTest {
         val files = Files()
         val target = Thumbnail.from(InlineImage(path, thumb, null), host)!!
         var reject = false
-        val images = Downloads(files, this).inlineImages { data, key ->
-            if (reject && data.single().toInt() == 7) throw IllegalArgumentException()
-            key to data.single().toInt()
+        val images = Downloads(files, this).inlineImages { write, key ->
+            val byte = write.singleByte()
+            if (reject && byte == 7) throw IllegalArgumentException()
+            key to byte
         }
         assertEquals(thumb to 7, images.image(target.file, target))
         reject = true
@@ -287,7 +294,7 @@ class UploadPreviewsTest {
     @Test fun `only live rows fall back after thumbnail processing times out`() = runTest {
         val files = Files()
         val target = Thumbnail.from(InlineImage(path, "/spinner.svg", null, pending = true), host, "840x560.webp")!!
-        val images = Downloads(files, this).inlineImages { data, key -> key to data.single().toInt() }
+        val images = Downloads(files, this).inlineImages { write, key -> key to write.singleByte() }
         val result = images.image(target.file, target)
         assertEquals(path to 42, result)
         assertEquals(listOf(path), files.requested)
@@ -295,7 +302,7 @@ class UploadPreviewsTest {
 
     @Test fun `original byte limit applies with and without a size and cancellation never starts a fallback`() = runTest {
         val files = Files()
-        val images = Downloads(files, this).inlineImages<Unit> { _, _ -> error("unexpected decode") }
+        val images = Downloads(files, this).inlineImages<Unit> { write, _ -> write(OutputStream.nullOutputStream()) }
         val target = Thumbnail.from(InlineImage(path, thumb, null), host)!!
         val started = CompletableDeferred<Unit>()
         files.thumb = { started.complete(Unit); awaitCancellation() }
@@ -303,16 +310,39 @@ class UploadPreviewsTest {
         started.await()
         row.cancelAndJoin()
         assertEquals(listOf(thumb), files.requested)
-        val chunk = ByteArray(1024 * 1024)
+        val chunk = ByteArray(64 * 1024)
+        val limit = 200 * 1024 * 1024
+        val chunks = limit / chunk.size
         for (known in listOf(true, false)) {
             var count = 0
             files.fetch = { output, progress ->
-                if (known) progress(0, 5L * chunk.size)
-                repeat(5) { output.write(chunk); count++ }
+                if (known) progress(0, limit + 1L)
+                repeat(chunks + 1) { output.write(chunk); count++ }
             }
             val failure = runCatching { images.image(target.file, null) }
             assertTrue(failure.exceptionOrNull() is PreviewLimitExceeded)
-            assertEquals(if (known) 0 else 4, count)
+            assertEquals(if (known) 0 else chunks, count)
         }
+        files.thumb = { output -> repeat(chunks) { output.write(chunk) } }
+        images.image(target.file, target, fallback = false)
+        files.thumb = { output -> repeat(chunks) { output.write(chunk) }; output.write(1) }
+        assertTrue(runCatching { images.image(target.file, target, fallback = false) }.exceptionOrNull() is PreviewLimitExceeded)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun `a slow thumbnail and its original share one minute and cancel the remaining transfer`() = runTest {
+        val files = Files()
+        val target = Thumbnail.from(InlineImage(path, thumb, null), host)!!
+        val images = Downloads(files, this).inlineImages { write, _ -> write.singleByte() }
+        files.thumb = { delay(35_000); throw ChatFailure(Problem.Server) }
+        val cancelled = CompletableDeferred<Unit>()
+        files.fetch = { _, _ -> try { awaitCancellation() } finally { cancelled.complete(Unit) } }
+        val error = runCatching { images.image(target.file, target) }.exceptionOrNull()
+        assertEquals(Problem.Network, (error as ChatFailure).problem)
+        cancelled.await()
+        assertEquals(60_000L, testScheduler.currentTime)
+        assertEquals(listOf(thumb, path), files.requested)
+        files.fetch = { out, _ -> delay(59_999); out.write(42) }
+        assertEquals(42, images.image(target.file, null))
     }
 }

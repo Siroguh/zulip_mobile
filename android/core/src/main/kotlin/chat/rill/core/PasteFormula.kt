@@ -22,7 +22,7 @@ fun Selection.pasteFormula(html: String, plain: String): LinkPaste? {
     if (latex.select("math").size != 1 || latex.select("annotation").size != 1) return null
     val formula = latex.mathExpression() ?: return null
     val source = formula.source
-    if (source.length > 4096 || source.any { it.isISOControl() && it !in "\t\n" }) return null
+    if (source.length > MAX_MATH_SOURCE || source.any { it.isISOControl() && it !in "\t\n" }) return null
     val block = formula.display || '\n' in source || '$' in source || source.endsWith('\\') || text.getOrNull(end) == '$' ||
         text.getOrNull(start - 1)?.let { !it.isWhitespace() && it !in "'\"({[<" } == true
     val markdown = formula.copy(display = block).markdown

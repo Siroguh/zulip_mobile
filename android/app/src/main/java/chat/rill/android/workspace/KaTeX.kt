@@ -84,7 +84,7 @@ internal object KaTeX {
     }.also { bundled = it }
 
     suspend fun render(context: Context, math: MathExpression, cache: ThumbnailCache): Typeset? {
-        if (!math.canUseKaTeX()) return null
+        if (!withContext(Dispatchers.Default) { math.canUseKaTeX() }) return null
         val key = key(math)
         return lock.withLock {
             cache.equation(key)?.let { return@withLock it }
@@ -165,7 +165,7 @@ internal object KaTeX {
             val width = box.getDouble(2).toFloat()
             val height = box.getDouble(3).toFloat()
             if (w !in 1.0..viewportWidth.toDouble() || h !in 1.0..viewportHeight.toDouble() ||
-                width !in .5f..192f || height !in .5f..64f) return null
+                width !in .5f..256f || height !in .5f..192f) return null
             val scale = minOf(1.0, sqrt(900_000.0 / (w * h)))
             val frame = Bitmap.createBitmap(ceil(w * scale).toInt(), ceil(h * scale).toInt(), Bitmap.Config.ARGB_8888)
             try {

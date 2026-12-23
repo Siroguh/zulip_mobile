@@ -2,6 +2,11 @@ package chat.rill.core
 
 import org.jsoup.nodes.Element
 
+const val MAX_MATH_SOURCE = 32_768
+internal const val MAX_MATH_NODES = 4096
+internal const val MAX_GRID_SIDE = 64
+internal const val MAX_GRID_CELLS = 1024
+
 /** Native presentation when lossless, plus the selectable TeX for copying
  * and optional local typesetting. Never retain the server's hidden HTML. */
 data class MathExpression(val source: String, val display: Boolean, val layout: MathNode?) {
@@ -40,7 +45,7 @@ internal val equationTag = Regex("""\\tag(\*?)\{([A-Za-z0-9.:-]{1,32})\}""")
 private fun equationLabels(source: String, numbered: List<Boolean>): List<String>? {
     val lines = if ("\\tag" in source) {
         if ('%' in source || source.indexOf("\\begin{") != source.lastIndexOf("\\begin{")) return null
-        source.split("\\\\").takeIf { it.size == numbered.size } ?: return null
+        source.split("\\\\", limit = numbered.size + 1).takeIf { it.size == numbered.size } ?: return null
     } else null
     var number = 0
     return numbered.mapIndexed { index, show ->
@@ -70,7 +75,7 @@ internal fun Element.mathExpression(): MathExpression? {
     val source = annotation.wholeText().takeIf { it.isNotBlank() } ?: return null
     val display = math.attr("display") == "block" || parent()?.hasClass("katex-display") == true
     val root = semantics.children().singleOrNull { it !== annotation }
-    val layout = if (root == null || source.length > 4096 || needsTypesetting.containsMatchIn(source)) null
+    val layout = if (root == null || source.length > MAX_MATH_SOURCE || needsTypesetting.containsMatchIn(source)) null
         else MathReader(source, display).read(root)
     return MathExpression(source, display, layout)
 }
@@ -95,8 +100,8 @@ private fun String.doubleStruck(): String? = buildString {
 
 /** Unsupported layout must fall back as a whole: dropping one sign changes the equation. */
 private class MathReader(private val source: String, private val display: Boolean) {
-    private var remaining = 192
-    private var letters = 1024
+    private var remaining = MAX_MATH_NODES
+    private var letters = 8192
 
     fun read(element: Element, depth: Int = 0): MathNode? {
         if (depth > 16 || --remaining < 0) return null
@@ -128,13 +133,14 @@ private class MathReader(private val source: String, private val display: Boolea
             remaining -= 3
             return table(element.child(1), depth + 1, shape)
         }
+        if (element.childrenSize() > remaining) return null
         val children = element.children().map { read(it, depth + 1) ?: return null }
         return when (tag) {
             // KaTeX elides grouping braces around a single term. Keep the same
             // layout for local TeX and for MathML with redundant wrappers.
             "mrow" -> children.singleOrNull() ?: MathNode.Row(children)
             "mspace" -> {
-                val width = element.attr("width").takeIf { it.endsWith("em") }?.dropLast(2)?.toFloatOrNull() ?: return null
+                val width = element.attr("width").takeIf { it.length <= 32 && it.endsWith("em") }?.dropLast(2)?.toFloatOrNull() ?: return null
                 if (width in 0f..4f && children.isEmpty()) MathNode.Space(width) else null
             }
             "mfrac" -> if (children.size == 2 && !element.hasAttr("linethickness")) MathNode.Fraction(children[0], children[1]) else null
@@ -154,14 +160,14 @@ private class MathReader(private val source: String, private val display: Boolea
     // KaTeX adds three empty cells around a numbered row. Never drop a malformed
     // marker, a custom layout or a nonempty cell to make the grid rectangular.
     private fun table(table: Element, depth: Int, fence: MatrixFence): MathNode? {
-        if (table.childrenSize() !in 1..10 || table.textNodes().any { !it.isBlank } ||
+        if (table.childrenSize() !in 1..MAX_GRID_SIDE || table.textNodes().any { !it.isBlank } ||
             table.attributes().any { it.key !in setOf("columnalign", "rowspacing", "columnspacing") }) return null
         fun Element.plain(tag: String) = normalName() == tag && attributes().size() == 0 && textNodes().all { it.isBlank }
         fun Element.marker(name: String) = normalName() == "mtd" && attributes().size() == 1 && attr("class") == name &&
             childrenSize() == 0 && textNodes().all { it.isBlank }
         val numbered = mutableListOf<Boolean>()
         val cells = table.children().map { row ->
-            if (!row.plain("mtr") || row.childrenSize() !in 1..13 || --remaining < 0) return null
+            if (!row.plain("mtr") || row.childrenSize() !in 1..(MAX_GRID_SIDE + 3) || --remaining < 0) return null
             val tagged = row.child(0).marker("mtr-glue")
             numbered.add(tagged)
             if (!tagged) row.children().toList() else {
@@ -173,7 +179,7 @@ private class MathReader(private val source: String, private val display: Boolea
             }
         }
         val columns = cells.first().size
-        if (columns !in 1..10 || columns * table.childrenSize() > 36) return null
+        if (columns !in 1..MAX_GRID_SIDE || columns * table.childrenSize() > MAX_GRID_CELLS) return null
         val alignment = table.attr("columnalign")
         val aligned = alignment.startsWith("right")
         val spacing = table.attr("columnspacing")

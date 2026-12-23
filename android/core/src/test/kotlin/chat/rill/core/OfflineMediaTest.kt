@@ -34,7 +34,7 @@ class OfflineMediaTest {
         assertEquals("Loop", (blocks[2] as Block.Paragraph).spans.single().text)
         assertEquals(files.first(), media.image(gif.drop(1)))
         assertEquals(files.last(), media.image("https://$host:443$svg"))
-        val many = (1..20).joinToString("\n") { "/user_uploads/1/a/$it.gif" }
+        val many = (1..301).joinToString("\n") { "/user_uploads/1/a/$it.gif" }
         assertEquals(MESSAGE_IMAGE_LIMIT, media.markdown(many).filterIsInstance<Block.ImagePreview>().size)
     }
 

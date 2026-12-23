@@ -34,6 +34,30 @@ private val lineBreaks = setOf("=", "+", "−", "±", "≈", "≤", "≥")
 private val tight = setOf("(", ")", "[", "]", "{", "}", "|", "!", ",", ".")
 private val large = setOf("∫", "∑", "∏", "∮", "∬")
 
+/** Summaries and inline text measure synchronously. Stop counting as soon as
+ * the expression needs a separate row and background measurement. */
+internal fun MathNode.quickToMeasure(): Boolean {
+    var left = 128
+    fun visit(node: MathNode?): Boolean {
+        if (node == null) return true
+        if (--left < 0) return false
+        return when (node) {
+            is MathNode.Glyph -> {
+                left -= node.text.length - 1
+                left >= 0
+            }
+            is MathNode.Space -> true
+            is MathNode.Row -> node.items.all(::visit)
+            is MathNode.Matrix -> node.rows.all { it.all(::visit) }
+            is MathNode.Aligned -> node.rows.all { it.all(::visit) }
+            is MathNode.Scripts -> visit(node.base) && visit(node.sup) && visit(node.sub)
+            is MathNode.Radical -> visit(node.body) && visit(node.index)
+            is MathNode.Fraction -> visit(node.top) && visit(node.bottom)
+        }
+    }
+    return visit(this)
+}
+
 /** Only reflow the outer row. Fractions, limits, and parenthesized subexpressions
  * stay together. The original, continuous layout is used for both exports. */
 internal fun MathNode.lines(layout: MathLayout, width: Float): List<MathLayout> {

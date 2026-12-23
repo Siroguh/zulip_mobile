@@ -25,15 +25,19 @@ window.addEventListener('message', async event => {
       output: 'html', displayMode: display, throwOnError: true, trust: false,
       strict: 'error', maxExpand: 400, maxSize: 8,
     });
-    const nodes = formula.querySelectorAll('*');
-    if (!nodes.length || nodes.length > 3000 || [...nodes].some(node =>
-        !['span', 'svg', 'path', 'line'].includes(node.localName))) throw Error();
+    const nodes = document.createTreeWalker(formula, NodeFilter.SHOW_ELEMENT);
+    const allowed = ['span', 'svg', 'path', 'line'];
+    let count = 0;
+    while (nodes.nextNode()) {
+      if (++count > 16000 || !allowed.includes(nodes.currentNode.localName)) throw Error();
+    }
+    if (!count) throw Error();
     // An unattached WebView need not schedule animation frames. Explicitly load
     // the bundled faces before forcing layout, including tall delimiter fonts.
     await Promise.all([...document.fonts].map(face => face.load()));
     document.body.appendChild(formula);
     const {width, height} = formula.getBoundingClientRect();
-    if (!(width > 32 && height > 32 && width <= 12288 && height <= 4096)) throw Error();
+    if (!(width > 32 && height > 32 && width <= 16384 && height <= 12288)) throw Error();
     const scale = Math.min(1, (innerWidth - 2) / width, (innerHeight - 2) / height);
     if (!(scale > 0)) throw Error();
     formula.style.transform = `scale(${scale})`;

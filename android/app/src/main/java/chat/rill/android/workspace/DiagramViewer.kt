@@ -27,7 +27,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import chat.rill.android.R
 import chat.rill.android.ui.palette
 
-private const val maxZoom = 24f
+private const val maxZoom = 512f
 private const val viewer = "https://rill.invalid/"
 
 /** Keep the same point under the fingers and stop at the edge of the drawing. */
@@ -105,9 +105,14 @@ private fun vectorView(context: Context, drawing: Drawing, ready: () -> Unit, fa
     webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
-            if (!request.isForMainFrame || request.url.toString() != viewer) return WebResourceResponse("text/plain", "utf-8", null)
-            val page = context.assets.open("diagram-view.html").bufferedReader().use { it.readText() }
-            return WebResourceResponse("text/html", "utf-8", page.replace("BUNDLED_IMAGE", drawing.svgImage()).byteInputStream())
+            val url = request.url.toString()
+            return when {
+                request.isForMainFrame && url == viewer ->
+                    WebResourceResponse("text/html", "utf-8", context.assets.open("diagram-view.html"))
+                !request.isForMainFrame && url == "${viewer}diagram.svg" ->
+                    WebResourceResponse("image/svg+xml", "utf-8", drawing.svgImage())
+                else -> WebResourceResponse("text/plain", "utf-8", null)
+            }
         }
         override fun onPageFinished(view: WebView, url: String) {
             if (url == viewer) view.evaluateJavascript("document.images[0].naturalWidth > 0") { loaded ->
