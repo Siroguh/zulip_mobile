@@ -2,6 +2,8 @@
 
 ## High priority
 
+- [x] Make message and topic deletion easier to find and open My uploads from the conversation gallery.
+- [x] Check deletion permissions for another user’s bot in channels and direct messages.
 - [x] Preview and play self-contained SVGs with long numeric translation sequences and animated bar widths.
 - [x] Show up to 300 media previews per message and load large image uploads within a one-minute download limit.
 - [x] Render up to 100 diagrams per message with larger source and layout limits.

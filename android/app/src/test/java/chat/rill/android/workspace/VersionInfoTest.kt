@@ -17,14 +17,15 @@ class VersionInfoTest {
         val after = rillReleases("0.1.8")
         assertEquals(planned.copy(heading = R.string.rill_installed), after.first())
         assertEquals(before.first().copy(heading = R.string.rill_version), after.single { it.version == "0.1.7" })
-        val latest = rillReleases("0.1.13")
-        assertEquals(listOf("0.1.13", "0.1.12", "0.1.11", "0.1.10", "0.1.9", "0.1.8", "0.1.7"), latest.map { it.version })
+        val latest = rillReleases("0.1.14")
+        assertEquals(listOf("0.1.14", "0.1.13", "0.1.12", "0.1.11", "0.1.10", "0.1.9", "0.1.8", "0.1.7"), latest.map { it.version })
+        assertEquals(listOf(R.string.release_0114_delete, R.string.release_0114_media), latest.first().changes)
         assertEquals(listOf(R.string.release_0113_video, R.string.release_0113_svg, R.string.release_0113_limits),
-            latest.first().changes)
-        assertEquals(listOf(R.string.release_0112_attachments, R.string.release_0112_files), latest[1].changes)
+            latest[1].changes)
+        assertEquals(listOf(R.string.release_0112_attachments, R.string.release_0112_files), latest[2].changes)
         assertEquals(listOf(R.string.release_0111_lists, R.string.release_0111_reviews,
-            R.string.release_0111_writer, R.string.release_0111_offline), latest[2].changes)
-        assertTrue(R.string.release_0110_math in latest[3].changes)
+            R.string.release_0111_writer, R.string.release_0111_offline), latest[3].changes)
+        assertTrue(R.string.release_0110_math in latest[4].changes)
         assertEquals(R.string.rill_installed, latest.first().heading)
         assertTrue(latest.drop(1).all { it.heading == R.string.rill_version })
     }

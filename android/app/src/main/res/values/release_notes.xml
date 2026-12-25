@@ -6,6 +6,9 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Release notes</string>
 
+    <string name="release_0114_delete">Find Delete message and Delete topic near the top of their menus when you have permission. This includes messages from other people and bots if you can delete anyone’s messages.</string>
+    <string name="release_0114_media">Open My uploads from Images and videos to review linked messages and delete files you uploaded.</string>
+
     <string name="release_0113_video">Play videos uploaded to Zulip directly from a message, even when the server omits the thumbnail.</string>
     <string name="release_0113_svg">SVG animations can now show long paths, moving trails and bars that change width.</string>
     <string name="release_0113_limits">View larger images, diagrams and formulas, with up to 300 media previews and 100 diagrams per message. Media previews have up to a minute to download.</string>

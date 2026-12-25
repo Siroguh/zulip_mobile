@@ -6,6 +6,9 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Notas de la versión</string>
 
+    <string name="release_0114_delete">Si tienes permiso, encontrarás «Eliminar mensaje» y «Eliminar tema» al principio de sus menús. El permiso para eliminar mensajes de cualquier usuario también incluye los de los bots.</string>
+    <string name="release_0114_media">Abre «Mis archivos subidos» desde «Imágenes y vídeos» para revisar los mensajes vinculados y eliminar archivos que hayas subido.</string>
+
     <string name="release_0113_video">Reproduce los vídeos subidos a Zulip desde el propio mensaje, incluso cuando el servidor omite la miniatura.</string>
     <string name="release_0113_svg">Las animaciones SVG ahora admiten trayectorias largas, estelas en movimiento y barras que cambian de ancho.</string>
     <string name="release_0113_limits">Consulta imágenes, diagramas y fórmulas más grandes, con hasta 300 vistas previas multimedia y 100 diagramas por mensaje. Las vistas previas disponen de hasta un minuto para descargarse.</string>
