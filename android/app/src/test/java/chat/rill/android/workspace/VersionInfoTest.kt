@@ -17,10 +17,11 @@ class VersionInfoTest {
         val after = rillReleases("0.1.8")
         assertEquals(planned.copy(heading = R.string.rill_installed), after.first())
         assertEquals(before.first().copy(heading = R.string.rill_version), after.single { it.version == "0.1.7" })
-        val latest = rillReleases("0.1.15")
-        assertEquals((15 downTo 7).map { "0.1.$it" }, latest.map { it.version })
+        val latest = rillReleases("0.1.16")
+        assertEquals((16 downTo 7).map { "0.1.$it" }, latest.map { it.version })
         val changes = latest.associate { it.version to it.changes }
-        assertEquals(listOf(R.string.release_0115_lock_screen), latest.first().changes)
+        assertEquals(listOf(R.string.release_0116_clear), latest.first().changes)
+        assertEquals(listOf(R.string.release_0115_lock_screen), changes["0.1.15"])
         assertEquals(listOf(R.string.release_0114_delete, R.string.release_0114_media), changes["0.1.14"])
         assertEquals(listOf(R.string.release_0113_video, R.string.release_0113_svg, R.string.release_0113_limits),
             changes["0.1.13"])
