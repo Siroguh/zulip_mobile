@@ -1621,8 +1621,14 @@
     <string name="open_moved">Open moved messages</string>
     <string name="stay_here">Keep replying here</string>
     <string name="moved_schedule">Messages moved. Review the move in the original conversation before scheduling.</string>
-    <string name="delete_topic">Delete topic</string>
-    <string name="confirm_delete_topic">Permanently delete all messages you can access in %1$s, including older messages? This cannot be undone. Your unsent drafts will stay on this device.</string>
+    <string name="clear_chat">Clear</string>
+    <string name="delete_chat">Delete chat</string>
+    <string name="confirm_chat_deletion">Delete messages for everyone?</string>
+    <string name="delete_direct_history">Rill will check that you can delete the entire history before it starts. Clearing a long chat can take time. Messages that arrive during deletion will stay in the chat.</string>
+    <string name="delete_topic_history">Zulip will delete all messages you can access in this topic, including older messages.</string>
+    <string name="chat_deletion_warning">Deletion is permanent for everyone. If it stops partway through, deleted messages can’t be recovered. Your unsent drafts will stay on this device.</string>
+    <string name="deleting_chat">Deleting messages…</string>
+    <string name="chat_deletion_uncertain">Couldn’t confirm deletion of all direct messages. Some may already be gone. Refresh and check what remains before trying again.</string>
     <string name="topic_deletion_uncertain">Couldn’t confirm deletion. Some messages may already be gone. Refresh and check what remains before trying again.</string>
     <string name="move_messages">Move messages</string>
     <string name="move_outside_view">This range includes messages in the original topic even if they aren’t shown here.</string>

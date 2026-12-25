@@ -2332,6 +2332,258 @@ class WorkspaceTest {
         assertNull(store.state.value.problem)
     }
 
+    private fun WorkspaceStore.deletion(chat: Conversation, id: Long) = with(state.value) {
+        ChatDeletion(chat, id, visit, permissionVersion)
+    }
+
+    @Test fun `topic list deletion binds the row and visit and stays on the channel without losing its draft`() = runTest {
+        val base = Client().apply { linked = first; channelTopics = listOf(Topic(first.topic, 3), Topic(second.topic, 2)) }
+        val deleted = mutableListOf<Conversation.Thread>()
+        val client = object : ChatClient by base {
+            override suspend fun deleteTopic(thread: Conversation.Thread) {
+                deleted.add(thread)
+                base.channelTopics = base.channelTopics.filterNot { it.name == thread.topic }
+            }
+        }
+        val alerts = mutableListOf<AlertRemoval>()
+        val store = WorkspaceStore(client, this, clearAlerts = { alerts.add(it) })
+        store.dispatch(Action.OpenChannel(channel)); advanceUntilIdle()
+        val stale = store.deletion(first, 3)
+        assertFalse(store.canDeleteChat(stale))
+        base.admin = true
+        assertTrue(store.canDeleteChat(stale))
+        assertFalse(store.canDeleteChat(stale.copy(anchor = 2)))
+        assertFalse(store.canDeleteChat(stale.copy(chat = second)))
+        store.dispatch(Action.Open(first)); advanceUntilIdle()
+        store.dispatch(Action.Edit("preserved")); store.dispatch(Action.Back); advanceUntilIdle()
+        store.dispatch(Action.DeleteChat(stale)); advanceUntilIdle()
+        assertTrue(deleted.isEmpty())
+        val review = store.deletion(first, 3)
+        store.dispatch(Action.DeleteChat(review)); store.dispatch(Action.DeleteChat(review)); advanceUntilIdle()
+        assertEquals(listOf(first), deleted)
+        assertEquals(listOf(AlertRemoval(topic = AlertTarget.topic(channel.id, first.topic))), alerts)
+        assertEquals(Screen.Topics(channel), store.state.value.screen)
+        assertEquals(listOf(Topic(second.topic, 2)), store.state.value.topics)
+        assertEquals("preserved", store.localDrafts.value.single().text)
+        assertNull(store.state.value.changing)
+    }
+
+    @Test fun `group DM deletion survives its own live events and removes only confirmed messages from all lists and offline`() = runTest {
+        val base = Client().apply { admin = true }
+        val bot = Person(7, "Helper")
+        val group = Conversation.Direct.of(listOf(bot, Person(4, "Sam")), base.me)
+        val single = Conversation.Direct.of(listOf(bot), base.me)
+        val rows = mutableListOf(Message(11, base.me, group, 1, "one", true), Message(12, bot, single, 2, "two", true),
+            Message(13, bot, group, 3, "three", true))
+        base.linked = group
+        base.pageFor = { feed, _ -> Page(rows.filter { feed !is Feed.Chat || it.conversation.key == feed.conversation.key }, true) }
+        val deleted = mutableListOf<Long>()
+        val client = object : ChatClient by base {
+            override suspend fun change(id: Long, change: MessageChange) {
+                assertEquals(MessageChange.Delete, change)
+                deleted.add(id)
+                rows.removeAll { it.id == id }
+                if (id == 13L) {
+                    base.updates.emit(setOf(Change.MessageUpdates(listOf(MessageUpdate.Delete(setOf(id))))))
+                    yield()
+                }
+            }
+        }
+        val alerts = mutableListOf<AlertRemoval>()
+        val store = WorkspaceStore(client, this, clearAlerts = { alerts.add(it) }, offlineStorage = OfflineStorage(OfflineSize.Small) { _, _ -> })
+        val job = store.startRefreshing(); runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MutedUsers(emptySet()), Change.Subscriptions(emptyList()),
+            Change.MessageRules(MessagePolicy(245)), Change.DirectHistory(listOf(DirectEntry(13, setOf(7, 4)), DirectEntry(12, setOf(7)))),
+            Change.Unreads(listOf(UnreadRevision(listOf(11, 13)).row(group), UnreadRevision(listOf(12)).row(single)))))
+        runCurrent(); store.offlineHistory.state.first { !it.busy }; advanceUntilIdle()
+        assertEquals(3, store.offlineHistory.state.value.copy!!.rows.size)
+        assertFalse(store.canDeleteChat(store.deletion(single, 13)))
+        assertTrue(store.canDeleteChat(store.deletion(group, 13)))
+        store.dispatch(Action.Open(group)); advanceUntilIdle()
+        store.dispatch(Action.Edit("still here"))
+        val action = Action.DeleteChat(store.deletion(group, 13))
+        store.dispatch(action); store.dispatch(action); store.dispatch(Action.Send)
+        assertEquals(13L, store.state.value.changing)
+        advanceUntilIdle(); store.offlineHistory.state.first { !it.busy }
+        assertEquals(0, base.sends)
+        assertEquals(listOf(13L, 11L), deleted)
+        assertEquals(setOf(11L, 13L), alerts.flatMap { it.ids }.toSet())
+        assertEquals(listOf(12L), store.offlineHistory.state.value.copy!!.rows.map { it.id })
+        assertEquals(Screen.Home(Tab.Recent), store.state.value.screen)
+        assertEquals(listOf(12L), store.state.value.messages.map { it.id })
+        assertEquals(single.key, store.state.value.unreads!!.rows.single().chat.key)
+        assertNull(store.directs.index.value.latest(group, base.me.id))
+        assertEquals(12L, store.directs.index.value.latest(single, base.me.id))
+        store.dispatch(Action.Open(group)); advanceUntilIdle()
+        assertEquals("still here", store.state.value.draft)
+        assertTrue(store.state.value.messages.isEmpty())
+        job.cancelAndJoin()
+    }
+
+    @Test fun `navigation after the first DM submission keeps deleting without leaving the new visit or replacing its error`() = runTest {
+        suspend fun navigate(failSecond: Boolean, existingProblem: Boolean = false) {
+            val base = Client().apply { admin = true }
+            val peer = Person(7, "Helper")
+            val dm = Conversation.Direct.of(listOf(peer), base.me)
+            val rows = mutableListOf(Message(1, peer, dm, 1, "one", true), Message(2, peer, dm, 2, "two", true))
+            base.linked = dm
+            base.pageFor = { feed, _ ->
+                if (existingProblem && feed == Feed.Directs) throw ChatFailure(Problem.Server)
+                Page(rows.filter { feed !is Feed.Chat || feed.conversation.key == dm.key }, true)
+            }
+            val resume = CompletableDeferred<Unit>()
+            val writes = mutableListOf<Long>()
+            val client = object : ChatClient by base {
+                override suspend fun change(id: Long, change: MessageChange) {
+                    writes.add(id)
+                    if (id == 2L) resume.await() else if (failSecond) throw ChatFailure(Problem.Network)
+                    rows.removeAll { it.id == id }
+                }
+            }
+            val store = WorkspaceStore(client, this)
+            val job = store.startRefreshing(); runCurrent()
+            base.updates.emit(setOf(Change.Registered, Change.MutedUsers(emptySet()), Change.MessageRules(MessagePolicy(245)),
+                Change.DirectHistory(listOf(DirectEntry(2, setOf(peer.id))))))
+            store.dispatch(Action.Open(dm)); advanceUntilIdle()
+            store.dispatch(Action.DeleteChat(store.deletion(dm, 2))); advanceUntilIdle()
+            assertEquals(listOf(2L), writes)
+            store.dispatch(if (existingProblem) Action.Select(Tab.Direct) else Action.Open(second)); advanceUntilIdle()
+            val destination = store.state.value
+            if (existingProblem) assertEquals(Problem.Server, destination.problem)
+            resume.complete(Unit); advanceUntilIdle()
+            assertEquals(listOf(2L, 1L), writes)
+            assertEquals(destination.visit, store.state.value.visit)
+            assertEquals(destination.screen, store.state.value.screen)
+            assertEquals(destination.problem ?: Problem.ChatDeletion.takeIf { failSecond }, store.state.value.problem)
+            assertNull(store.state.value.changing)
+            assertEquals(failSecond, store.directs.index.value.available)
+            job.cancelAndJoin()
+        }
+        navigate(failSecond = false)
+        navigate(failSecond = true)
+        navigate(failSecond = true, existingProblem = true)
+    }
+
+    @Test fun `partial deletion from Direct refreshes remaining messages and cannot replay an uncertain write`() = runTest {
+        val base = Client().apply { admin = true }
+        val bot = Person(7, "Helper")
+        val dm = Conversation.Direct.of(listOf(bot), base.me)
+        val rows = mutableListOf(Message(1, bot, dm, 1, "one", true), Message(2, bot, dm, 2, "two", true))
+        base.linked = dm
+        base.pageFor = { _, _ -> Page(rows.toList(), true) }
+        val writes = mutableListOf<Long>()
+        val client = object : ChatClient by base {
+            override suspend fun change(id: Long, change: MessageChange) {
+                writes.add(id)
+                if (id == 1L) throw ChatFailure(Problem.Network)
+                rows.removeAll { it.id == id }
+            }
+        }
+        val alerts = mutableListOf<AlertRemoval>()
+        val store = WorkspaceStore(client, this, clearAlerts = { alerts.add(it) })
+        val job = store.startRefreshing(); runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MutedUsers(emptySet()), Change.MessageRules(MessagePolicy(245)),
+            Change.Unreads(listOf(UnreadRevision(listOf(1, 2)).row(dm)))))
+        store.dispatch(Action.Select(Tab.Direct)); advanceUntilIdle()
+        val review = store.deletion(dm, 2)
+        assertTrue(store.canDeleteChat(review))
+        store.dispatch(Action.DeleteChat(review)); runCurrent()
+        base.updates.emit(setOf(Change.AccountChanged)); advanceUntilIdle()
+        store.dispatch(Action.DeleteChat(review)); advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        val fresh = store.deletion(dm, 2)
+        store.dispatch(Action.DeleteChat(fresh)); advanceUntilIdle()
+        assertEquals(Problem.ChatDeletion, store.state.value.problem)
+        assertEquals(Screen.Home(Tab.Direct), store.state.value.screen)
+        assertEquals(listOf(1L), store.state.value.messages.map { it.id })
+        assertEquals(1L, store.state.value.unreads!!.rows.single().last)
+        assertEquals(listOf(AlertRemoval(setOf(2L))), alerts)
+        store.dispatch(Action.DeleteChat(fresh)); advanceUntilIdle()
+        assertEquals(listOf(2L, 1L), writes)
+        val retry = store.deletion(dm, 1)
+        store.dispatch(Action.DeleteChat(retry)); advanceUntilIdle()
+        store.dispatch(Action.DeleteChat(retry)); advanceUntilIdle()
+        assertEquals(listOf(2L, 1L, 1L), writes)
+        assertEquals(Problem.ChatDeletion, store.state.value.problem)
+        assertNull(store.state.value.changing)
+        job.cancelAndJoin()
+    }
+
+    @Test fun `Inbox deletion requires the visible last unread and rechecks the owner and destination`() = runTest {
+        val base = Client().apply { linked = first }
+        var role = UserRole.Owner
+        val deleted = mutableListOf<Conversation.Thread>()
+        val client = object : ChatClient by base {
+            override suspend fun currentRole() = role
+            override suspend fun deleteTopic(thread: Conversation.Thread) { deleted.add(thread) }
+        }
+        val store = WorkspaceStore(client, this)
+        val job = store.startRefreshing(); runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel))),
+            Change.Unreads(listOf(UnreadRevision(listOf(4, 6)).row(first), UnreadRevision(listOf(5)).row(second)))))
+        advanceUntilIdle()
+        store.openView(NavigationView("inbox", true)); advanceUntilIdle()
+        val review = store.deletion(first, 6)
+        assertTrue(store.canDeleteChat(review))
+        assertFalse(store.canDeleteChat(review.copy(anchor = 4)))
+        store.dispatch(Action.FilterInbox(InboxFilter(foldedChannels = setOf(channel.id))))
+        store.dispatch(Action.DeleteChat(review)); advanceUntilIdle()
+        store.dispatch(Action.FilterInbox(InboxFilter(query = second.topic)))
+        assertFalse(store.canDeleteChat(review))
+        store.dispatch(Action.FilterInbox(InboxFilter()))
+        role = UserRole.Member
+        store.dispatch(Action.DeleteChat(review)); advanceUntilIdle()
+        role = UserRole.Owner
+        base.linked = second
+        store.dispatch(Action.DeleteChat(review)); advanceUntilIdle()
+        assertTrue(deleted.isEmpty())
+        base.linked = first
+        store.dispatch(Action.DeleteChat(review)); advanceUntilIdle()
+        assertEquals(listOf(first), deleted)
+        assertEquals(BuiltInView.Inbox, store.state.value.screen.navigationView)
+        assertEquals(second.key, store.state.value.unreads!!.rows.single().chat.key)
+        job.cancelAndJoin()
+    }
+
+    @Test fun `indexed self DM deletion retains a new arrival outside the confirmed history`() = runTest {
+        val base = Client().apply { admin = true }
+        val self = Conversation.Direct.of(listOf(base.me), base.me)
+        val old = Message(8, base.me, self, 1, "old", true)
+        val arrival = old.copy(id = 9, html = "new")
+        base.linked = self
+        val deleted = mutableListOf<Long>()
+        base.pageFor = { feed, _ -> Page(when {
+            deleted.isNotEmpty() -> listOf(arrival)
+            feed is Feed.Chat -> listOf(old)
+            else -> emptyList()
+        }, true) }
+        val client = object : ChatClient by base {
+            override suspend fun change(id: Long, change: MessageChange) {
+                deleted.add(id)
+                base.updates.emit(setOf(Change.MessageUpdates(listOf(MessageUpdate.New(arrival))),
+                    Change.Unreads(listOf(UnreadRevision(listOf(8, 9)).row(self)))))
+                yield()
+            }
+        }
+        val alerts = mutableListOf<AlertRemoval>()
+        val store = WorkspaceStore(client, this, clearAlerts = { alerts.add(it) })
+        val job = store.startRefreshing(); runCurrent()
+        base.updates.emit(setOf(Change.Registered, Change.MutedUsers(emptySet()), Change.MessageRules(MessagePolicy(245)),
+            Change.DirectHistory(listOf(DirectEntry(8, emptySet())))))
+        store.dispatch(Action.Select(Tab.Direct)); advanceUntilIdle()
+        val review = store.deletion(self, 8)
+        assertFalse(store.canDeleteChat(review))
+        store.directs.browse()
+        assertTrue(store.canDeleteChat(review))
+        store.dispatch(Action.DeleteChat(review)); advanceUntilIdle()
+        assertEquals(listOf(8L), deleted)
+        assertEquals(listOf(AlertRemoval(setOf(8L))), alerts)
+        assertEquals(9L, store.directs.index.value.latest(self, base.me.id))
+        assertEquals(9L, store.state.value.unreads!!.rows.single().first)
+        assertEquals(listOf(9L), store.state.value.messages.map { it.id })
+        job.cancelAndJoin()
+    }
+
     @Test fun `policy revocation closes confidential details and invalidates pending writes`() = runTest {
         val base = Client().apply { linked = first }
         val writes = mutableListOf<MessageChange>()

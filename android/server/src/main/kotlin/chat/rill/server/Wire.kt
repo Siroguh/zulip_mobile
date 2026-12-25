@@ -163,6 +163,31 @@ internal fun retention(days: Int?): MessageRetention? = when {
         newest ?: messages.isNotEmpty(), anchor, historyLimited)
 }
 
+@Serializable internal data class DirectDeletionPage(
+    val result: String,
+    val messages: List<WireMessage>,
+    @SerialName("found_oldest") val oldest: Boolean,
+    @SerialName("found_newest") val newest: Boolean,
+    @SerialName("history_limited") val historyLimited: Boolean,
+    val anchor: Long? = null,
+    @SerialName("ignored_parameters_unsupported") private val ignored: List<String> = emptyList(),
+) {
+    fun page(chat: Conversation.Direct, me: Person): Page {
+        if (result != "success" || ignored.any { it != "allow_empty_topic_name" }) throw ChatFailure(Problem.Server)
+        // Check before Direct.of drops self and duplicates, which can disguise an unrelated audience.
+        val expected = chat.people.mapTo(mutableSetOf()) { it.id } + me.id
+        for (row in messages) {
+            val recipients = row.recipient as? JsonArray ?: throw ChatFailure(Problem.Server)
+            val ids = recipients.map { person ->
+                ((person as? JsonObject)?.get("id") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
+            }
+            if (row.type != "private" || row.streamId != null || row.senderId !in expected ||
+                ids.size != expected.size || ids.toSet() != expected) throw ChatFailure(Problem.Server)
+        }
+        return Messages(messages, oldest, newest, anchor, historyLimited).page(me)
+    }
+}
+
 @Serializable
 internal data class WireMessage(
     val id: Long,

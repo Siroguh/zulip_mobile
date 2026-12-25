@@ -5,11 +5,11 @@ import kotlinx.serialization.json.*
 import okhttp3.MultipartBody
 import okhttp3.Request
 
-internal class EmojiApi(private val api: Api) : EmojiClient {
+internal class EmojiApi(private val api: Api, private val me: Long) : EmojiClient {
     override suspend fun customEmoji() = (api.get<JsonObject>("realm/emoji")["emoji"] as? JsonObject)?.customEmoji()
         ?: throw ChatFailure(Problem.Server)
 
-    override suspend fun currentRole() = api.get<ProfileUser>("users/me").profile(emptyList(), emptyMap()).role
+    override suspend fun currentRole() = api.verifyUser(me).entry().role
 
     override suspend fun uploadEmoji(name: String, file: Upload) {
         require(validEmojiName(name))

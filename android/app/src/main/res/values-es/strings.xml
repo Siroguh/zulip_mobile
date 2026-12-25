@@ -1622,8 +1622,14 @@
     <string name="open_moved">Abrir mensajes movidos</string>
     <string name="stay_here">Seguir respondiendo aquí</string>
     <string name="moved_schedule">Se han movido mensajes. Revisa el traslado en la conversación original antes de programar.</string>
-    <string name="delete_topic">Eliminar tema</string>
-    <string name="confirm_delete_topic">¿Eliminar definitivamente todos los mensajes a los que tienes acceso en %1$s, incluidos los antiguos? Esta acción es irreversible. Tus borradores sin enviar seguirán en este dispositivo.</string>
+    <string name="clear_chat">Limpiar</string>
+    <string name="delete_chat">Eliminar chat</string>
+    <string name="confirm_chat_deletion">¿Eliminar los mensajes para todos?</string>
+    <string name="delete_direct_history">Rill comprobará que puedes borrar todo el historial antes de empezar. En chats largos, el borrado puede tardar. Los mensajes que lleguen durante el borrado se conservarán.</string>
+    <string name="delete_topic_history">Zulip eliminará todos los mensajes a los que tienes acceso en este tema, incluidos los antiguos.</string>
+    <string name="chat_deletion_warning">La eliminación es definitiva para todos. Si se interrumpe el proceso, los mensajes eliminados no se podrán recuperar. Tus borradores sin enviar seguirán en este dispositivo.</string>
+    <string name="deleting_chat">Eliminando mensajes…</string>
+    <string name="chat_deletion_uncertain">No se pudo confirmar la eliminación de todos los mensajes directos. Puede que ya se hayan eliminado algunos. Actualiza y comprueba cuáles quedan antes de reintentarlo.</string>
     <string name="topic_deletion_uncertain">No se pudo confirmar la eliminación. Puede que ya se hayan eliminado algunos mensajes. Actualiza y comprueba cuáles quedan antes de reintentarlo.</string>
     <string name="move_messages">Mover mensajes</string>
     <string name="move_outside_view">Este intervalo incluye mensajes del tema original aunque no se muestren aquí.</string>

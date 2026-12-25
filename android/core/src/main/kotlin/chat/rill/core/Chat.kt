@@ -267,6 +267,8 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun integrations(bot: OrganizationUser): IntegrationCatalog
     suspend fun integrationUrl(id: Long, form: IntegrationForm): String
     suspend fun messages(feed: Feed, position: Position = Position.Latest, limit: Int = 75): Page
+    suspend fun directDeletionPage(chat: Conversation.Direct, position: Position, limit: Int): Page =
+        messages(Feed.Chat(chat), position, limit)
     suspend fun searchMatches(feed: Feed.Results, ids: Set<Long>): Map<Long, SearchMatch>? = null
     val supportsMessageIds: Boolean get() = false
     suspend fun messagesById(ids: Set<Long>): List<Message> = throw ChatFailure(Problem.Server)
@@ -283,5 +285,5 @@ interface ChatClient : MessageClient, ComposerClient, DownloadClient, LibraryCli
     suspend fun unstar(scope: StarScope)
 }
 
-enum class Problem { Address, Credentials, BrowserLogin, NoBrowser, Forbidden, RateLimit, Network, Server, Storage, Send, Rejected, MissingChannel, BroadcastDenied, SendPending, Unsubscribed, LastOwner, LastUser, PartialDeactivation, QuoteUnavailable, DirectoryChanged, EditChanged, EditInterrupted, TopicDeletion, Unstar, UploadSize, UploadAccess, UploadLost }
-class ChatFailure(val problem: Problem) : Exception(problem.name)
+enum class Problem { Address, Credentials, BrowserLogin, NoBrowser, Forbidden, RateLimit, Network, Server, Storage, Send, Rejected, MissingChannel, BroadcastDenied, SendPending, Unsubscribed, LastOwner, LastUser, PartialDeactivation, QuoteUnavailable, DirectoryChanged, EditChanged, EditInterrupted, TopicDeletion, ChatDeletion, Unstar, UploadSize, UploadAccess, UploadLost }
+class ChatFailure(val problem: Problem, val retryInMillis: Long? = null) : Exception(problem.name)

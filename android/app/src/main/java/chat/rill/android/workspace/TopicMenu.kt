@@ -45,14 +45,14 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                               preferences: PreferenceState, summaries: TopicSummaries, demo: Boolean, disconnected: Boolean,
                               setHomeCount: (Boolean) -> Unit, inbox: Inbox?,
                               check: suspend (TopicDeletion) -> MoveAccess?, participants: suspend (Conversation, Participants?) -> Participants,
-                              dispatch: (Action) -> Unit, startTopic: (() -> Unit)?, openMedia: (() -> Unit)?) {
+                              dispatch: (Action) -> Unit, startTopic: (() -> Unit)?, openMedia: (() -> Unit)?,
+                              deleteItem: ChatDeletionItem) {
     val screen = state.screen
     val featureLevel = preferences.featureLevel
     val thread = (screen as? Screen.Thread)?.chat as? Conversation.Thread
     var menu by remember(screen) { mutableStateOf(false) }
     val connections = topicConnections(thread, state, menu)
     val review = state.topicDeletion()
-    var deleting by remember(screen, review) { mutableStateOf(false) }
     var jumping by remember(screen) { mutableStateOf(false) }
     var printing by remember(state.visit) { mutableStateOf(false) }
     var people by remember(state.visit) { mutableStateOf(false) }
@@ -99,11 +99,10 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                         enabled = ready && state.topicIssue(target) == null, onClick = { menu = false; dispatch(Action.ToggleResolved) })
                     if (move) DropdownMenuItem(text = { Text(stringResource(R.string.move_topic)) }, enabled = ready,
                         onClick = { menu = false; dispatch(Action.MoveTopic(review)) })
-                    if (access.admin) DropdownMenuItem(text = { Text(stringResource(R.string.delete_topic), color = palette.error) }, enabled = ready,
-                        onClick = { menu = false; deleting = true })
-                    if (resolve || move || access.admin) HorizontalDivider(color = palette.outlineVariant)
+                    if (resolve || move) HorizontalDivider(color = palette.outlineVariant)
                 }
             }
+            if (menu && screen is Screen.Thread) deleteItem(screen.chat, anchor) { menu = false }
             if (menu && state.mutesLoaded && inbox != null &&
                 (screen is Screen.Thread || screen is Screen.Home || screen is Screen.Results && screen.inbox)) {
                 val direct = screen == Screen.Home(Tab.Direct)
@@ -248,12 +247,6 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
                 Text(stringResource(R.string.continue_label))
             } }, dismissButton = { TextButton({ read = null }) { Text(stringResource(R.string.cancel)) } })
     }
-    if (deleting && review != null) AlertDialog(onDismissRequest = { deleting = false }, containerColor = palette.surface,
-        title = { Text(stringResource(R.string.delete_topic), style = type.titleLarge) },
-        text = { Text(stringResource(R.string.confirm_delete_topic, destinationLabel(review.thread))) },
-        confirmButton = { TextButton({ deleting = false; dispatch(Action.DeleteTopic(review)) }, enabled = ready) {
-            Text(stringResource(R.string.delete_topic), color = palette.error)
-        } }, dismissButton = { TextButton({ deleting = false }) { Text(stringResource(R.string.cancel)) } })
 }
 
 @Composable

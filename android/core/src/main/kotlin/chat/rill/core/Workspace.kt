@@ -81,6 +81,7 @@ data class Workspace(
     val inspection: Inspection? = null,
     val reactionPicker: ReactionPicker? = null,
     val moving: MoveEditor? = null,
+    // The destination key blocks sends and scheduled or synced drafts in either kind of chat.
     val deletingTopic: String? = null,
     val topicMoves: Map<String, TopicMove> = emptyMap(),
     val moveReview: MoveReview? = null,
@@ -222,6 +223,7 @@ sealed interface Action {
     data class ToggleTopicMute(val chat: Conversation.Thread) : Action
     data class SetVisibility(val value: TopicVisibility, val target: Conversation.Thread? = null, val before: ConfiguredTopic? = null) : Action
     data class DeleteTopic(val review: TopicDeletion) : Action
+    data class DeleteChat(val review: ChatDeletion) : Action
     data object SendLater : Action
     data object DismissError : Action
 }
@@ -1475,7 +1477,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 if (thread.topic.isNotEmpty() && target.topic.isNotEmpty() && current.topicRules.canonical(target.topic) == target.topic)
                     changeTopic(Move(id, thread, target, MoveRange.EntireTopic))
             }
-            is Action.DeleteTopic -> deleteTopic(action.review)
+            is Action.DeleteTopic -> if (current.topicDeletion() == action.review) deleteChat(action.review.forVisit(current.visit))
+            is Action.DeleteChat -> deleteChat(action.review)
             is Action.BrowseTopics -> if (current.screen is Screen.Home || current.topicBrowser != null)
                 current = current.copy(topicBrowser = action.browser, topicFailure = null)
             is Action.SetVisibility -> setVisibility(action)
@@ -2109,7 +2112,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         pageChanges = writes
         topicChanges = activity
         current = current.copy(loading = !silent, problem = current.problem?.takeIf { silent &&
-            (it == Problem.Unsubscribed || it == Problem.TopicDeletion || it == Problem.Unstar || current.inspection?.detail == Detail.Edit) })
+            (it == Problem.Unsubscribed || it == Problem.TopicDeletion || it == Problem.ChatDeletion || it == Problem.Unstar ||
+                current.inspection?.detail == Detail.Edit) })
         request = scope.launch {
             try {
                 when {
@@ -2233,7 +2237,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
                 throw e
             } catch (e: Exception) {
                 ensureActive()
-                val problem = current.problem?.takeIf { it == Problem.TopicDeletion || it == Problem.Unstar } ?: (e as? ChatFailure)?.problem ?: Problem.Server
+                val problem = current.problem?.takeIf { it == Problem.TopicDeletion || it == Problem.ChatDeletion || it == Problem.Unstar }
+                    ?: (e as? ChatFailure)?.problem ?: Problem.Server
                 if (problem == Problem.Credentials || problem == Problem.Forbidden || problem == Problem.MissingChannel) {
                     cache.clear()
                     preferences.disconnect()
@@ -2541,53 +2546,148 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
         }
     }
 
-    suspend fun canDeleteTopic(review: TopicDeletion): Boolean {
-        if (review != current.topicDeletion()) return false
-        if (client.currentRole() !in setOf(UserRole.Owner, UserRole.Administrator)) return false
-        val channel = review.thread.channel
-        val fresh = client.channelInfo(channel.id).channel
-        return fresh.id == channel.id && fresh.name == channel.name && review == current.topicDeletion()
+    suspend fun canDeleteTopic(review: TopicDeletion): Boolean =
+        review == current.topicDeletion() && canDeleteChat(review.forVisit(current.visit))
+
+    private fun availableForDeletion(review: ChatDeletion) = scope.isActive && !offline.value &&
+        !current.markingRange && current.inspection == null && current.moving == null && !current.sending &&
+        schedule.state.value?.busy != true && !drafts.sending(review.chat.key) && outbox.snapshot(Feed.Chat(review.chat)).isEmpty() &&
+        review.visible(state.value, client.me, directs, preferences.state.value, folders.state.value)
+
+    private suspend fun deletionAccess(review: ChatDeletion, valid: () -> Boolean): Boolean {
+        val chat = review.chat
+        if (client.currentRole() !in setOf(UserRole.Owner, UserRole.Administrator) || !valid()) return false
+        if (chat is Conversation.Thread && (client.channelInfo(chat.channel.id).channel != chat.channel || !valid())) return false
+        return client.messageConversation(review.anchor).key == chat.key && valid()
     }
 
-    private fun deleteTopic(review: TopicDeletion) {
-        val screen = current.screen
-        if (current.changing != null || current.markingRange || current.sending || current.topicDeletion() != review) return
+    suspend fun canDeleteChat(review: ChatDeletion): Boolean {
+        fun valid() = current.changing == null && availableForDeletion(review)
+        return valid() && deletionAccess(review, ::valid)
+    }
+
+    private fun deleteChat(review: ChatDeletion) {
+        if (current.changing != null || !availableForDeletion(review)) return
+        val chat = review.chat
+        val queue = cache.queue
+        val actor = client.me.id
         typing.stop()
-        current = current.copy(changing = review.anchor, deletingTopic = review.thread.key, problem = null)
+        current = current.copy(changing = review.anchor, deletingTopic = chat.key, problem = null)
         scope.launch {
             var submitted = false
+            val removed = mutableSetOf<Long>()
+            // The original visit authorizes the first write. Navigation and our own delete
+            // events can then remove the reviewed row while the frozen list is in progress.
+            fun valid() = isActive && cache.queue === queue && client.me.id == actor && !offline.value &&
+                current.permissionVersion == review.version && current.deletingTopic == chat.key &&
+                if (submitted) chat is Conversation.Direct && current.mutesLoaded && chat.people.none { it.id in current.mutedUsers }
+                else current.visit == review.visit && availableForDeletion(review)
             try {
-                if (!canDeleteTopic(review) || client.messageConversation(review.anchor).key != review.thread.key ||
-                    current.topicDeletion() != review) throw ChatFailure(Problem.Forbidden)
-                ensureActive()
-                if (current.screen !== screen) return@launch
-                submitted = true
-                val queue = liveQueue
-                client.deleteTopic(review.thread)
-                ensureActive()
-                clearAlerts(AlertRemoval(topic = AlertTarget.topic(review.thread.channel.id, review.thread.topic)))
-                val live = queue != null && queue === liveQueue
-                if (!live) {
-                    cache.invalidateMessages()
-                    offlineHistory.apply(setOf(Change.History), current)
+                if (!valid()) return@launch
+                when (chat) {
+                    is Conversation.Thread -> {
+                        if (!deletionAccess(review, ::valid)) throw ChatFailure(Problem.Forbidden)
+                        submitted = true
+                        client.deleteTopic(chat)
+                    }
+                    is Conversation.Direct -> client.clearDirect(chat, review.anchor, current.messageRules, ::valid,
+                        removing = { submitted = true }, removed = { removed.add(it) })
                 }
-                links.topics.delete(review.thread)
-                if (current.screen === screen) dispatch(Action.Back)
-                else if (!live) load(silent = true, reconcile = true)
+                ensureActive()
+                if (chat is Conversation.Thread) {
+                    clearAlerts(AlertRemoval(topic = AlertTarget.topic(chat.channel.id, chat.topic)))
+                    links.topics.delete(chat)
+                    removed.add(review.anchor)
+                    forgetTopic(chat, removed)
+                }
+                reconcileDeletion(chat, removed, complete = true)
+                if (current.visit == review.visit && current.screen is Screen.Thread) {
+                    if (history.isEmpty()) dispatch(Action.Select(if (chat is Conversation.Direct) Tab.Direct else Tab.Recent))
+                    else dispatch(Action.Back)
+                } else refreshAfterDeletion(chat)
             } catch (e: Exception) {
                 ensureActive()
-                if (current.screen === screen) current = current.copy(problem = if (submitted) Problem.TopicDeletion
-                    else (e as? ChatFailure)?.problem ?: Problem.Server)
+                if (current.problem == null) {
+                    val problem = when {
+                        submitted && chat is Conversation.Direct -> Problem.ChatDeletion
+                        current.visit != review.visit -> null
+                        submitted -> Problem.TopicDeletion
+                        else -> (e as? ChatFailure)?.problem ?: Problem.Server
+                    }
+                    if (problem != null) current = current.copy(problem = problem)
+                }
                 // Earlier batches may have committed even if the last response was lost.
                 if (submitted) {
-                    cache.invalidateMessages()
-                    offlineHistory.apply(setOf(Change.History), current)
-                    load(silent = true, reconcile = true)
+                    reconcileDeletion(chat, removed, complete = false)
+                    refreshAfterDeletion(chat)
                 }
             } finally {
-                current = current.copy(changing = null, deletingTopic = null)
+                // Consume even an uncertain review whose anchor still appears in the refreshed page.
+                val consume = submitted && current.visit == review.visit && current.permissionVersion == review.version
+                current = current.copy(changing = null, deletingTopic = null,
+                    permissionVersion = if (consume) current.permissionVersion + 1 else current.permissionVersion)
             }
         }
+    }
+
+    private fun refreshAfterDeletion(chat: Conversation) {
+        // A silent reload would dismiss an unrelated error on the new screen.
+        if (current.problem != null && current.problem != Problem.ChatDeletion && current.problem != Problem.TopicDeletion) return
+        val affected = when (val feed = current.feed) {
+            is Feed.Chat -> feed.conversation.key == chat.key
+            is Feed.ChannelHistory -> chat is Conversation.Thread && feed.channel.id == chat.channel.id
+            Feed.Directs -> chat is Conversation.Direct
+            Feed.Recent, is Feed.Results -> true
+            null -> chat is Conversation.Thread && (current.screen as? Screen.Topics)?.channel?.id == chat.channel.id
+        }
+        if (affected) load(silent = true, reconcile = true)
+    }
+
+    /** The topic endpoint returns no IDs. Evict known rows immediately, then reload exact windows. */
+    private fun forgetTopic(chat: Conversation.Thread, removed: MutableSet<Long>) {
+        fun Workspace.withoutTopic(): Workspace {
+            for (row in messages) if (row.conversation.key == chat.key) removed.add(row.id)
+            if ((screen as? Screen.Topics)?.channel?.id != chat.channel.id) return this
+            return copy(topics = topics.filterNot { topicKey(chat.channel.id, it.name) == chat.key })
+        }
+        for (index in history.indices) history[index] = history[index].withoutTopic()
+        current = current.withoutTopic()
+        current.unreads?.byConversation?.get(chat.key)?.let { row ->
+            row.revision?.collectInto(removed)
+            removed.add(row.first)
+            removed.add(row.last)
+        }
+    }
+
+    private fun reconcileDeletion(chat: Conversation, ids: Set<Long>, complete: Boolean) {
+        val refresh = !complete || chat is Conversation.Thread
+        if (refresh) {
+            cache.invalidateConversation(chat)
+            offlineHistory.apply(setOf(Change.History), current)
+        }
+        if (ids.isEmpty()) return
+        if (chat is Conversation.Direct) {
+            clearAlerts(AlertRemoval(ids))
+            // The index knows only the latest ID. A partial write can leave older history.
+            if (complete) directs.deleted(ids)
+        }
+        val linksRemoved = listOf(LinkUpdate(ids.toList(), deleted = true))
+        outbox.changed(linksRemoved)
+        pending.relocated(linksRemoved)
+        links.topics.apply(linksRemoved)
+        val update = MessageUpdate.Delete(ids)
+        val updates = listOf(update)
+        pending.receive(updates)
+        pageChanges?.receive(updates)
+        updateCache(updates)
+        lookup.confirm(update)
+        if (!refresh) offlineHistory.apply(setOf(Change.MessageUpdates(updates)), current)
+        val counts = current.unreads?.let { index ->
+            val row = index.byConversation[chat.key] ?: return@let index
+            if (complete && row.revision == null && row.first in ids && row.last in ids) index.copy(rows = index.rows - row)
+            else pending.confirmedReads.confirm(index, ids, null)
+        }
+        current = current.withRevisions(current.messages.withMetadata(update)).copy(unreads = counts)
     }
 
     suspend fun participants(chat: Conversation, previous: Participants? = null): Participants {

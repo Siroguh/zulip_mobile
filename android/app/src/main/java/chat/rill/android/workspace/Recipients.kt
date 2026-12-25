@@ -52,7 +52,8 @@ internal fun RecipientBar(state: Workspace, dispatch: (Action) -> Unit) {
 }
 
 @Composable
-internal fun DirectHistoryDialog(directs: DirectConversations, index: DirectIndex, me: Person, state: Workspace) {
+internal fun DirectHistoryDialog(directs: DirectConversations, index: DirectIndex, me: Person, state: Workspace,
+                                 disconnected: Boolean, check: suspend (ChatDeletion) -> Boolean, dispatch: (Action) -> Unit) {
     val panel by directs.state.collectAsStateWithLifecycle()
     val browser = panel ?: return
     if (!state.mutesLoaded) return
@@ -65,8 +66,11 @@ internal fun DirectHistoryDialog(directs: DirectConversations, index: DirectInde
     AlertDialog(onDismissRequest = directs::close, containerColor = palette.surface,
         title = { Text(stringResource(R.string.find_directs), style = type.titleLarge) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val deleteItem = chatDeletionItem(state, disconnected, check, dispatch) { index.latest(it, me.id) }
             Field(query, { query = it; list.requestScrollToItem(0) }, stringResource(R.string.find_directs_hint), icon = R.drawable.ms_search)
-            if (browser.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (browser.loading || state.deletingTopic != null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.deletingTopic != null) Text(stringResource(R.string.deleting_chat), style = type.bodySmall, color = palette.onSurfaceVariant)
+            state.problem?.let { ProblemText(it) }
             browser.problem?.let {
                 ProblemText(it)
                 TextButton({ directs.browse(query) }) { Text(stringResource(R.string.retry)) }
@@ -77,7 +81,16 @@ internal fun DirectHistoryDialog(directs: DirectConversations, index: DirectInde
                     Row(Modifier.fillMaxWidth().clickable { directs.choose(chat) }.heightIn(min = 52.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Symbol(if (chat.people.size > 1) R.drawable.ms_group else R.drawable.ms_account_circle)
-                        Text(chat.displayTitle(), Modifier.padding(vertical = 8.dp), style = type.bodyLarge)
+                        Text(chat.displayTitle(), Modifier.weight(1f).padding(vertical = 8.dp), style = type.bodyLarge)
+                        Box {
+                            var menu by remember { mutableStateOf(false) }
+                            Tool(R.drawable.ms_more_vert, stringResource(R.string.conversation_actions)) { menu = true }
+                            DropdownMenu(menu, { menu = false }, containerColor = palette.surface) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.open_link)) }, onClick = { menu = false; directs.choose(chat) })
+                                CopyLinkItem(Screen.Thread(chat), null) { menu = false }
+                                if (menu) deleteItem(chat, index.latest(chat, me.id)) { menu = false }
+                            }
+                        }
                     }
                 }
             }

@@ -285,6 +285,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     }
     val stars = state.starCount?.takeIf { it > 0 && preferences.showStarCount == true }
     val transcriptList = key(state.visit) { rememberLazyListState() }
+    val deleteItem = chatDeletionItem(state, disconnected, store::canDeleteChat, dispatch)
     val canDrop = !session.busy && !session.choosing && state.mutesLoaded && state.inspection == null &&
         state.moving == null && state.uploadLimitMiB != 0 && !state.browsingDrafts
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().fileDrop(store, state.visit, canDrop,
@@ -315,7 +316,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 screen is Screen.Home && screen.tab != Tab.Channels) {
                 ConversationMenu(state, store.channels, store.views, views, preferences, store.summaries, session.demo, disconnected,
                     { store.preferences.set(Preference.HomeCount, Setting.Toggle(it)) }, inbox, store::topicAccess, store::participants,
-                    dispatch, startTopic, openMedia)
+                    dispatch, startTopic, openMedia, deleteItem)
             }
             if ((screen is Screen.Topics || screen is Screen.Timeline) && startTopic != null) {
                 Tool(R.drawable.ms_edit_square, if (generalOnly) stringResource(R.string.open_empty_topic, LocalEmptyTopic.current)
@@ -355,7 +356,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     Text(stringResource(R.string.find_directs))
                 }
             }
-            DirectHistoryDialog(store.directs, directIndex, client.me, state)
+            DirectHistoryDialog(store.directs, directIndex, client.me, state, disconnected, store::canDeleteChat, dispatch)
         }
         filter?.let { input ->
             val value = input.text
@@ -446,6 +447,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         }
         if (page?.loading ?: (state.loading || state.markingRange || state.deletingTopic != null || !state.mutesLoaded)) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         else HorizontalDivider(color = palette.outlineVariant)
+        if (state.deletingTopic != null) Text(stringResource(R.string.deleting_chat), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            style = type.bodySmall, color = palette.onSurfaceVariant)
         if (!session.demo && !filtering && (screen is Screen.Home || screen is Screen.Results && screen.inbox || screen is Screen.Timeline && screen.combined))
             store.cloudConversion?.let { CloudExpiryNotice(it, session) }
         if (disconnected) Text(stringResource(if (state.mutesLoaded) R.string.disconnected else R.string.waiting_for_settings), color = palette.onSurfaceVariant,
@@ -482,7 +485,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             } else Browser(state, client.me, availability, if (screen is Screen.Results) "" else filter?.text.orEmpty().trim(), dispatch,
                 folders, preferences, inbox, counters, store.folders::open, store.defaults::open, store::rememberBrowserPosition,
-                rowFocus?.modifier ?: Modifier, refresh, store::prefetch, directIndex) { store.channels.details(it, it.id in state.subscriptions) }
+                rowFocus?.modifier ?: Modifier, refresh, store::prefetch, directIndex, deleteItem) { store.channels.details(it, it.id in state.subscriptions) }
         }
     }
     composing?.let { channel ->

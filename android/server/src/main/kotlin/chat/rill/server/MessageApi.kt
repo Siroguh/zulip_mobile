@@ -78,7 +78,7 @@ internal class MessageApi(private val api: Api) : MessageClient {
                         MessageDigest.getInstance("SHA-256").digest(change.original.toByteArray()).toHexString())
                 })
             }
-            MessageChange.Delete -> api.form<JsonObject>("DELETE", path, emptyMap())
+            MessageChange.Delete -> api.form<JsonObject>("DELETE", path, emptyMap()).requireApplied()
         }
     }
 }

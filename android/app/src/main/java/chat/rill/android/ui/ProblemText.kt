@@ -35,6 +35,7 @@ fun ProblemText(problem: Problem, modifier: Modifier = Modifier) {
         Problem.DirectoryChanged -> R.string.directory_changed
         Problem.EditInterrupted -> R.string.edit_interrupted
         Problem.TopicDeletion -> R.string.topic_deletion_uncertain
+        Problem.ChatDeletion -> R.string.chat_deletion_uncertain
         Problem.Unstar -> R.string.unstar_uncertain
         Problem.Unsubscribed -> R.string.unsubscribed_error
         Problem.LastOwner -> R.string.last_owner_error

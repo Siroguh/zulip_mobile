@@ -633,7 +633,7 @@ In a read-only conversation, **Message tools** still lets you format and preview
 ### Delete messages, topics and uploaded media
 
 - **Message ⋮ → Delete message** is near the top of the menu. It applies to other users’ and bots’ messages when your organization or channel grants **Delete anyone’s messages**; administrator status alone does not override modern Zulip permission settings. Confirm the sender and message before deleting.
-- **Topic actions → Delete topic** is near the top for administrators and owners. This removes every message in that topic for everyone.
+- Administrators and owners can choose **⋮ → Clear** inside a topic or direct conversation, including group and bot messages. In **Recent**, **Direct**, **Find older DMs**, **Inbox** or a channel’s topic list, choose **⋮ → Delete chat** on the conversation row. Both actions ask you to confirm the same permanent deletion for everyone. They apply to one conversation only.
 - **Account → My uploads → file → Delete file** removes your uploaded image, video or other file. **Images and videos → Manage or delete my uploads** opens the same account-wide list. Files can be referenced by multiple conversations; review the linked-message count before deleting.
 - **Channel information → Archive channel** uses Zulip’s standard archive operation. History remains readable. Stock Zulip has no permanent channel-deletion API.
 
@@ -815,7 +815,9 @@ Resolution and moving messages are separate permissions. Rill checks organizatio
 
 If the whole topic can’t move, cancel and ask a moderator to keep it together. **Review recent messages only** looks up the first eligible message using the server’s suggested ID or, from feature level 445, the applicable time limit and a date anchor. Review the starting message number and time, destination and notices before pressing **Move**. Rill never moves a smaller range automatically.
 
-Owners and administrators can use **Topic actions → Delete topic** in active channels. Confirmation covers all accessible history, not just the loaded page. Rill checks the role, channel and reviewed message destination again before deleting. Sending and scheduling to that topic pause during deletion. Unsent drafts stay on this device. Zulip deletes in batches; if a response is lost, check what remains before starting another deletion.
+Before confirming **Clear** or **Delete chat**, check the channel and topic or the exact DM participants. Rill rechecks your role and the message destination. In an active channel, Zulip deletes the entire topic in batches. Sending and scheduling to the conversation pause during deletion. Unsent drafts stay on this device.
+
+For DMs, Rill checks every page before deleting anything. If the history is restricted, exceeds 131,072 messages or includes a message you lack permission to delete, the operation stops before the first deletion. One confirmation covers all the messages in that snapshot. Newer arrivals stay in the chat. Zulip requires a separate request per DM, so clearing a long conversation can take time. Rill waits and retries up to three times when Zulip explicitly rejects a request for exceeding its rate limit and the wait is at most two minutes. If deletion stops partway through, completed deletions are permanent for everyone. Refresh and check what remains before trying again.
 
 When a live update moves a topic or its later replies, **Review move** checks where the messages are now. Choose **Keep replying here**, **Open moved messages** (leave your draft here), or **Move draft and open**. A channel change can change the audience. Rill pauses typing indicators, sending and scheduling for that conversation until you choose, and saves the notice with local drafts across restarts. Pending or uncertain sends stay at the original destination. Moving a single message does not redirect the conversation.
 

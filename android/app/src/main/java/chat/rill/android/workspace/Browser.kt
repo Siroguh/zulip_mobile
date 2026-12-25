@@ -29,7 +29,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                      folders: FolderState, preferences: PreferenceState, inbox: Inbox?, counters: Map<Long, ChannelCounter>,
                      openFolders: () -> Unit, openDefaults: () -> Unit, savePosition: (Long, BrowserPosition?) -> Unit, modifier: Modifier,
                      refresh: () -> Unit, prefetch: suspend (Long, List<Pair<Conversation, Long>>) -> Unit,
-                     directIndex: DirectIndex, channelInfo: (Channel) -> Unit) {
+                     directIndex: DirectIndex, deleteItem: ChatDeletionItem, channelInfo: (Channel) -> Unit) {
     val emptyTopic = LocalEmptyTopic.current
     val recent = state.screen == Screen.Home(Tab.Recent)
     val inInbox = (state.screen as? Screen.Results)?.inbox == true
@@ -179,6 +179,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                 DropdownMenuItem(text = { Text(stringResource(R.string.recent_participants)) }, onClick = { close(); participantsFor = chat.key })
             }
             RangeChoice(Feed.Chat(chat), close)
+            deleteItem(chat, anchor, close)
         }
     }
     unread?.let { request ->
@@ -282,7 +283,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                         val preview = previews[entry.last]?.takeIf { it.conversation.key == entry.chat.key && it.unread }
                         ConversationRow(preview, true, me, preview != null && state.canPreviewLinkedMedia(preview),
                             availability = availability, count = entry,
-                            modifier = rowKeys(entry.chat),
+                            modifier = rowKeys(entry.chat), deleteItem = deleteItem,
                             visibility = entry.chat.visibility(state.policies, state.subscriptions), grouped = grouped, mark = markChat(entry.chat),
                             options = { chat, menu, show, open -> Options(chat, entry.last, menu, show, open) }) {
                             dispatch(Action.OpenUnread(entry.chat.key))
@@ -382,7 +383,7 @@ internal fun Browser(state: Workspace, me: Person, availability: AvailabilitySta
                     val match = row.match?.takeIf { it.message.id > 0 && !it.message.collapsed && it.message.conversation.key !in state.topicMoves }
                     ConversationRow(row.latest, row.unread, me, state.canPreviewLinkedMedia(match?.message ?: row.latest),
                         availability = availability, count = row.count, visibility = row.visibility,
-                        modifier = rowKeys(row.latest.conversation), match = match,
+                        modifier = rowKeys(row.latest.conversation), match = match, deleteItem = deleteItem,
                         participants = row.participants, showParticipants = { participantsFor = row.latest.conversation.key },
                         mark = row.count?.let { markChat(it.chat) },
                         options = { chat, menu, show, open -> Options(chat, row.latest.id.takeIf { it > 0 }, menu, show, open) }) {
@@ -505,7 +506,8 @@ private fun ConversationRow(message: Message?, unread: Boolean, me: Person, imag
                             participants: List<Person> = emptyList(), showParticipants: () -> Unit = {},
                             availability: AvailabilityState? = null, count: UnreadRow? = null,
                             visibility: TopicVisibility? = null, grouped: Boolean = false,
-                            mark: (() -> Unit)?, options: @Composable (Conversation.Thread, Boolean, (Boolean) -> Unit, (() -> Unit)?) -> Unit,
+                            mark: (() -> Unit)?, deleteItem: ChatDeletionItem,
+                            options: @Composable (Conversation.Thread, Boolean, (Boolean) -> Unit, (() -> Unit)?) -> Unit,
                             onClick: () -> Unit) {
     val chat = count?.chat ?: requireNotNull(message).conversation
     var menu by remember(chat.key) { mutableStateOf(false) }
@@ -534,6 +536,7 @@ private fun ConversationRow(message: Message?, unread: Boolean, me: Person, imag
                 if (participants.isNotEmpty()) DropdownMenuItem(text = { Text(stringResource(R.string.recent_participants)) },
                     onClick = { menu = false; showParticipants() })
                 if (mark != null) DropdownMenuItem(text = { Text(stringResource(R.string.mark_all_read)) }, onClick = { menu = false; mark() })
+                if (menu) deleteItem(chat, message?.id ?: count?.last) { menu = false }
             }
         }
     }

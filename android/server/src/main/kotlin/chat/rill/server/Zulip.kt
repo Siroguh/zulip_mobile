@@ -171,6 +171,16 @@ internal class OneShotBody(private val form: RequestBody) : RequestBody() {
 
 internal class ApiResponse(val code: Int, val headers: Headers, val text: String)
 
+private fun Response.retryInMillis(): Long? {
+    // Zulip reports fractional seconds in the JSON body. Never round a wait down.
+    val seconds = runCatching {
+        val error = json.parseToJsonElement(peekBody(8L * 1024).string()).jsonObject
+        (error["retry-after"] as? JsonPrimitive)?.doubleOrNull
+    }.getOrNull()
+    return listOfNotNull(seconds, header("Retry-After")?.toDoubleOrNull())
+        .filter { it.isFinite() && it >= 0 }.maxOrNull()?.let { kotlin.math.ceil(it * 1000).toLong() }
+}
+
 private suspend fun Call.awaitReply(): ApiResponse = suspendCancellableCoroutine { continuation ->
     continuation.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
@@ -242,7 +252,7 @@ private suspend fun Call.awaitReply(): ApiResponse = suspendCancellableCoroutine
                         429 -> Problem.RateLimit
                         else -> Problem.Server
                     }
-                    continuation.resumeWithException(ChatFailure(problem))
+                    continuation.resumeWithException(ChatFailure(problem, if (it.code == 429) it.retryInMillis() else null))
                     return
                 }
                 try {
@@ -275,7 +285,7 @@ private class ZulipClient(
     CloudConversionClient by CloudConversionApi(api, me.id),
     LibraryClient by LibraryApi(api, me), ScheduleClient by ScheduleApi(api, me), TopicClient by TopicApi(api),
     ChannelClient by ChannelApi(api, me), AvailabilityClient by AvailabilityApi(api), ProfileClient by ProfileApi(api), AccountClient by AccountApi(api, bot),
-    GroupClient by GroupApi(api), ViewClient by ViewApi(api), FolderClient by FolderApi(api), EmojiClient by EmojiApi(api),
+    GroupClient by GroupApi(api), ViewClient by ViewApi(api), FolderClient by FolderApi(api), EmojiClient by EmojiApi(api, me.id),
     InvitationClient by InvitationApi(api), LinkifierClient by LinkifierApi(api), ExportClient by ExportApi(api), PushClient by PushApi(api) {
     override suspend fun people() = api.get<Members>("users").members.filter { it.active }.map(User::person)
     override suspend fun mentionPeople() = api.mentionPeople()
@@ -439,7 +449,7 @@ private class ZulipClient(
         if (!result["ignored_parameters_unsupported"]?.jsonArray.isNullOrEmpty()) throw ChatFailure(Problem.Server)
     }
 
-    override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+    private fun messageQuery(feed: Feed, position: Position, limit: Int): Map<String, String> {
         val (anchor, before, after) = when (position) {
             Position.Latest -> Triple("newest", limit, 0)
             Position.Oldest -> Triple("oldest", 0, limit)
@@ -455,9 +465,16 @@ private class ZulipClient(
             "allow_empty_topic_name" to "true", "apply_markdown" to "true", "narrow" to feed.narrow(me, api.featureLevel).toString(),
         )
         if (position is Position.Date) query["anchor_date"] = java.time.Instant.ofEpochSecond(position.at).toString()
-        val searching = feed is Feed.Results && feed.query.terms.any { it.operator == "search" }
-        return api.get<Messages>("messages", query).page(me, searching)
+        return query
     }
+
+    override suspend fun messages(feed: Feed, position: Position, limit: Int): Page {
+        val searching = feed is Feed.Results && feed.query.terms.any { it.operator == "search" }
+        return api.get<Messages>("messages", messageQuery(feed, position, limit)).page(me, searching)
+    }
+
+    override suspend fun directDeletionPage(chat: Conversation.Direct, position: Position, limit: Int): Page =
+        api.get<DirectDeletionPage>("messages", messageQuery(Feed.Chat(chat), position, limit)).page(chat, me)
 
     override suspend fun searchMatches(feed: Feed.Results, ids: Set<Long>) = api.searchMatches(feed, me, ids)
 

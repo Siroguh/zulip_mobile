@@ -1,0 +1,1 @@
+{"result":"error","msg":"API usage exceeded rate limit","code":"RATE_LIMIT_HIT","retry-after":2.1234}

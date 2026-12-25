@@ -11,6 +11,14 @@ class DirectIndex internal constructor(entries: List<DirectEntry> = emptyList())
     internal val ids by lazy { newest.flatMapTo(mutableSetOf()) { it.others } }
     val available get() = newest.isNotEmpty()
 
+    fun latest(chat: Conversation.Direct, me: Long): Long? {
+        val others = chat.people.mapTo(mutableSetOf()) { it.id } - me
+        return newest.find { it.others == others }?.latest
+    }
+
+    internal fun without(ids: Set<Long>): DirectIndex =
+        if (newest.none { it.latest in ids }) this else DirectIndex(newest.filterNot { it.latest in ids })
+
     internal fun received(messages: List<MessageUpdate.New>, me: Long): DirectIndex {
         val added = messages.mapNotNull { item ->
             val chat = item.message.conversation as? Conversation.Direct ?: return@mapNotNull null
@@ -58,6 +66,12 @@ class DirectConversations internal constructor(private val client: ChatClient, p
         request?.cancel()
         known = emptyMap()
         unavailable = emptySet()
+    }
+
+    internal fun deleted(ids: Set<Long>) {
+        val before = mutable.value
+        mutable.value = before.without(ids)
+        if (mutable.value !== before) state.value?.let { browse(it.initial) }
     }
 
     internal fun apply(changes: Set<Change>) {

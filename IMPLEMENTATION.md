@@ -2,6 +2,9 @@
 
 ## High priority
 
+- [x] Check the full direct message history and delete only messages in the confirmed conversation that the administrator may remove.
+- [x] Let administrators clear a direct conversation or topic from its transcript or list while preserving drafts and reconciling deleted messages and alerts.
+- [x] Offer Clear inside a chat and Delete chat in conversation lists with the same destination and permanent deletion warning.
 - [x] Make message and topic deletion easier to find and open My uploads from the conversation gallery.
 - [x] Check deletion permissions for another user’s bot in channels and direct messages.
 - [x] Preview and play self-contained SVGs with long numeric translation sequences and animated bar widths.
