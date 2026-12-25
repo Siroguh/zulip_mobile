@@ -15,11 +15,13 @@
     <string name="alert_sound_choose">Preview and choose sound</string>
     <string name="alert_sound_allow">Allow notifications to choose a sound</string>
     <string name="alert_settings_failed">Couldn’t open notification settings. Check Rill in Android settings.</string>
-    <string name="alert_details">Show when unlocked</string>
-    <string name="alert_details_hint">Choose what new alerts for this account show on this phone. Turning off a detail clears current message alerts for this account. Android notification history may keep earlier previews.</string>
+    <string name="alert_details">Notification details</string>
+    <string name="alert_details_hint">Choose what new alerts for this account show on this phone. Turning off any option clears this account’s current alerts. Android notification history may keep earlier previews.</string>
     <string name="alert_sender">Sender name</string>
     <string name="alert_destination">Channel and topic or DM type</string>
     <string name="alert_preview">Message preview</string>
+    <string name="alert_lock_screen">Show selected details on the lock screen</string>
+    <string name="alert_lock_screen_hint">Anyone who can see your phone may read these details while it’s locked. Android can still hide them. When this is off, alerts received while locked stay generic after you unlock.</string>
     <string name="alert_public">New message</string>
     <string name="alert_direct">Direct message</string>
     <string name="alert_group_direct">Group DM · %1$d people</string>

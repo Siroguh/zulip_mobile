@@ -15,11 +15,13 @@
     <string name="alert_sound_choose">Escuchar y elegir sonido</string>
     <string name="alert_sound_allow">Permitir notificaciones para elegir un sonido</string>
     <string name="alert_settings_failed">No se pudieron abrir los ajustes de notificaciones. Busca Rill en los ajustes de Android.</string>
-    <string name="alert_details">Mostrar con el teléfono desbloqueado</string>
-    <string name="alert_details_hint">Elige qué mostrar en los nuevos avisos de esta cuenta en este teléfono. Al desactivar un detalle se borran los avisos de mensajes actuales de esta cuenta. El historial de Android puede conservar vistas previas anteriores.</string>
+    <string name="alert_details">Detalles de las notificaciones</string>
+    <string name="alert_details_hint">Elige qué mostrar en los nuevos avisos de esta cuenta en este teléfono. Al desactivar cualquier opción se borran los avisos actuales de esta cuenta. El historial de Android puede conservar vistas previas anteriores.</string>
     <string name="alert_sender">Nombre del remitente</string>
     <string name="alert_destination">Canal y tema o tipo de mensaje directo</string>
     <string name="alert_preview">Vista previa del mensaje</string>
+    <string name="alert_lock_screen">Mostrar los detalles seleccionados en la pantalla de bloqueo</string>
+    <string name="alert_lock_screen_hint">Cualquiera que vea el teléfono bloqueado podría leer estos detalles. Android puede ocultarlos. Si desactivas esta opción, los avisos recibidos con el teléfono bloqueado seguirán sin mostrar detalles al desbloquearlo.</string>
     <string name="alert_public">Nuevo mensaje</string>
     <string name="alert_direct">Mensaje directo</string>
     <string name="alert_group_direct">Mensaje directo grupal · %1$d personas</string>

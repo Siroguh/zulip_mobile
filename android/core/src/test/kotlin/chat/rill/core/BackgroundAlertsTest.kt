@@ -7,6 +7,23 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class BackgroundAlertsTest {
+    @Test fun `lock screen consent grants no fields and cannot promote an in flight check`() {
+        val fields = AlertDetails(true, true, true)
+        val optedIn = fields.copy(lockScreen = true)
+        assertFalse(AlertSettings().details.lockScreen)
+        assertNull(AlertDetails(lockScreen = true).forDelivery(false).preview("Sender", "Channel", "Topic", null, "Text"))
+        assertTrue(fields.hidesAnyOf(optedIn))
+        assertFalse(optedIn.hidesAnyOf(fields))
+        assertEquals(AlertDetails(), fields.forDelivery(false).forDelivery(true, fields))
+        assertEquals(AlertDetails(), fields.forDelivery(true).forDelivery(false, fields))
+        for (unlocked in listOf(false, true)) {
+            assertEquals(optedIn, optedIn.forDelivery(unlocked))
+            assertEquals(AlertDetails(), fields.forDelivery(unlocked, optedIn))
+            assertEquals(AlertDetails(), optedIn.forDelivery(unlocked, fields))
+            assertEquals(AlertDetails(), optedIn.forDelivery(unlocked, optedIn.copy(message = false)))
+        }
+    }
+
     @Test fun `each field requires its own consent and display text stays bounded on one line`() {
         val all = AlertDetails(true, true, true)
         fun preview(details: AlertDetails) = details.preview("  Alex\nRivera", "design", "New\u202e icon", null, "🚀".repeat(181))
@@ -39,7 +56,7 @@ class BackgroundAlertsTest {
         first.run(AlertAction.Load)
         second.run(AlertAction.Load)
         advanceUntilIdle()
-        val sender = AlertDetails(sender = true)
+        val sender = AlertDetails(sender = true, lockScreen = true)
         first.run(AlertAction.Details(sender))
         advanceUntilIdle()
         assertEquals(periodic.copy(details = sender), first.state.value)

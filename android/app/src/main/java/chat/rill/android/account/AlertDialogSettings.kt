@@ -54,7 +54,7 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
     var settingsFailed by remember(channel) { mutableStateOf(false) }
     var choosingSound by remember(channel) { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
-    var sample by remember(alerts) { mutableStateOf(false) }
+    var sample by remember(alerts) { mutableStateOf<AlertDetails?>(null) }
     var requested by remember(alerts) { mutableStateOf<AlertAction?>(null) }
     var sent by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -86,10 +86,11 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
         choosingSound = false
         denied = current?.allowed != true
         if (denied || !pause.state.value.canCheck) return
+        val selection = sample
         if (choose) openSettings(current, sound = true)
-        else if (sample) {
+        else if (selection != null) {
             actions.launch {
-                sent = runCatching { android.sample(channel, scope.includesChannels, details) }.getOrElse {
+                sent = runCatching { android.sample(channel, scope.includesChannels, selection, alerts) }.getOrElse {
                     if (it is CancellationException) throw it
                     denied = refresh()?.allowed != true
                     failed = !denied
@@ -102,7 +103,7 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
     fun request(action: AlertAction? = null, sound: Boolean = false) {
         // A permission result after recreation must never opt into a different alert mode.
         choosingSound = sound
-        sample = !sound && action == null
+        sample = details.takeIf { !sound && action == null }
         requested = action
         sent = false
         failed = false
@@ -163,6 +164,8 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
                     Option(details.sender, R.string.alert_sender, enabled) { change(details.copy(sender = it)) }
                     Option(details.destination, R.string.alert_destination, enabled) { change(details.copy(destination = it)) }
                     Option(details.message, R.string.alert_preview, enabled) { change(details.copy(message = it)) }
+                    Option(details.lockScreen, R.string.alert_lock_screen, enabled) { change(details.copy(lockScreen = it)) }
+                    Text(stringResource(R.string.alert_lock_screen_hint), style = type.bodySmall)
                 }
                 HorizontalDivider(color = palette.outlineVariant)
             }

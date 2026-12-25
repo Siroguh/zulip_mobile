@@ -1,8 +1,15 @@
 package chat.rill.core
 
 /** Local to one login. These switches never opt into delivery or change its scope. */
-data class AlertDetails(val sender: Boolean = false, val destination: Boolean = false, val message: Boolean = false) {
-    fun hidesAnyOf(old: AlertDetails) = old.sender && !sender || old.destination && !destination || old.message && !message
+data class AlertDetails(val sender: Boolean = false, val destination: Boolean = false, val message: Boolean = false,
+                        val lockScreen: Boolean = false) {
+    fun hidesAnyOf(old: AlertDetails) = old.sender && !sender || old.destination && !destination || old.message && !message ||
+        old.lockScreen && !lockScreen
+
+    /** Check before extracting a preview and again at delivery. An in-flight alert cannot
+     * acquire more visibility if the phone unlocks or the account changes its choices. */
+    fun forDelivery(unlocked: Boolean, current: AlertDetails = this) =
+        if (this == current && (unlocked || lockScreen)) this else AlertDetails()
 
     fun preview(senderName: String?, channel: String?, topic: String?, directSize: Int?, text: String?): AlertPreview? {
         if (!sender && !destination && !message) return null

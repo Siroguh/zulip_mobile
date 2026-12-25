@@ -118,6 +118,11 @@ class BackgroundApiTest {
                 return next
             }
             assertEquals(AlertCursor(113, listOf(mention, direct)), check(AlertDetails()))
+            assertTrue(check(all.forDelivery(false)).previews.isEmpty())
+            val locked = check(AlertDetails(message = true, lockScreen = true).forDelivery(false)).previews.getValue(mention)
+            assertEquals("New plan Results", locked.text)
+            assertNull(locked.sender)
+            assertNull(locked.thread)
             val result = check(all)
             val channel = result.previews.getValue(mention)
             assertEquals("Sam Rivera", channel.sender)

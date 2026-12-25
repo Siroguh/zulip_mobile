@@ -1,5 +1,6 @@
 package chat.rill.android.account
 
+import android.app.Notification
 import chat.rill.core.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -13,22 +14,69 @@ class AlertRecordTest {
     private val cursor = AlertCursor(113, listOf(mention, dm, activity))
     private val record = AlertRecord(109, 100, scope).refresh(cursor, 0, 123)
 
-    @Test fun `locked notifications and summaries never use optional fields or resolve the DM audience`() {
+    @Test fun `previous choices survive upgrade without granting lock screen access`() {
+        val previous = AlertDetails(sender = true, message = true)
+        for (row in listOf("[true,false,true]", "[true,false,true,\"true\"]", "[true,false,true,null]")) {
+            assertEquals(previous, decodeAlertDetails(row.toByteArray()))
+        }
+        for (details in listOf(AlertDetails(), previous, previous.copy(lockScreen = true))) {
+            assertEquals(details, decodeAlertDetails(details.encode()))
+        }
+    }
+
+    @Test fun `without lock screen consent locked notifications and summaries never resolve the DM audience`() {
         val details = AlertDetails(true, true, true)
         val direct = details.preview("Sender", null, null, 3, "Excerpt")
         val topic = details.preview("Sender", "design", "Private topic", null, "Excerpt")
         for (preview in listOf(direct, topic, null)) {
             for ((summary, unlocked) in listOf(false to false, true to true, true to false)) {
-                val content = alertContent("Generic", "Open", preview, summary, unlocked) { error("disclosed audience") }
+                val content = alertContent("Generic", "Open", preview, summary, unlocked, details) { error("disclosed audience") }
+                assertEquals(Notification.VISIBILITY_SECRET, content.visibility)
                 assertEquals("Generic", content.title)
                 assertEquals("Open", content.text)
             }
         }
-        val dmContent = alertContent("Generic", "Open", direct, false, true) { "DM $it" }
+        val dmContent = alertContent("Generic", "Open", direct, false, true, details) { "DM $it" }
+        assertEquals(Notification.VISIBILITY_SECRET, dmContent.visibility)
         assertEquals("Sender · DM 3", dmContent.title)
         assertEquals("Excerpt", dmContent.text)
-        val channel = alertContent("Generic", "Open", topic, false, true) { error("not a DM") }
+        val channel = alertContent("Generic", "Open", topic, false, true, details) { error("not a DM") }
         assertEquals("Sender · #design › Private topic", channel.title)
+    }
+
+    @Test fun `opted in children and generic summaries are private regardless of lock state`() {
+        val details = AlertDetails(true, true, true, lockScreen = true)
+        val preview = details.forDelivery(false).preview("Sender", null, null, 3, "Excerpt")
+        for (unlocked in listOf(false, true)) {
+            val child = alertContent("Generic", "Open", preview, false, unlocked, details) { "DM $it" }
+            assertEquals(Notification.VISIBILITY_PRIVATE, child.visibility)
+            assertEquals("Sender · DM 3", child.title)
+            assertEquals("Excerpt", child.text)
+            val summary = alertContent("Generic", "Open", preview, true, unlocked, details) { error("disclosed audience") }
+            assertEquals(Notification.VISIBILITY_PRIVATE, summary.visibility)
+            assertEquals("Generic", summary.title)
+            assertEquals("Open", summary.text)
+        }
+        val sender = AlertDetails(sender = true, lockScreen = true)
+        val partial = alertContent("Generic", "Open", preview, false, false, sender) { error("disclosed audience") }
+        assertEquals("Sender", partial.title)
+        assertEquals("Open", partial.text)
+        val changed = details.forDelivery(false, sender)
+        val stale = alertContent("Generic", "Open", preview, false, true, changed) { error("stale audience") }
+        assertEquals(Notification.VISIBILITY_SECRET, stale.visibility)
+        assertEquals("Generic", stale.title)
+        assertEquals("Open", stale.text)
+    }
+
+    @Test fun `revoking consent invalidates tokens and concurrent checks even with no visible children`() {
+        val cleared = record.clear(AlertRemoval(all = true), 124)
+        assertEquals(record.settings(), cleared.settings())
+        assertEquals(AlertCursor(113), cleared.forCheck(0, 125))
+        for (notice in record.notices) {
+            assertNull(cleared.action(notice.token, 0, 125))
+            assertNull(cleared.consume(requireNotNull(notice.summaryToken), 0, 125))
+        }
+        assertNotEquals(cleared.revision, cleared.clear(AlertRemoval(all = true), 125).revision)
     }
 
     @Test fun `preview content never enters periodic storage or the next check`() {

@@ -47,6 +47,16 @@ internal class StoredAccount(val account: Account, val userId: Long?, val slot: 
     val id = userId?.let { WorkspaceId(account.origin, it) }
 }
 
+internal fun AlertDetails.encode(): ByteArray = JSONArray().put(sender).put(destination).put(message).put(lockScreen)
+    .toString().toByteArray()
+
+internal fun decodeAlertDetails(bytes: ByteArray): AlertDetails {
+    val row = JSONArray(String(bytes, Charsets.UTF_8))
+    // Older accounts have only the three field choices. Never coerce a string into consent.
+    require(row.length() in 3..4)
+    return AlertDetails(row.get(0) as Boolean, row.get(1) as Boolean, row.get(2) as Boolean, row.opt(3) == true)
+}
+
 internal class AccountVault(private val context: Context) {
     private val encrypted = byteArrayPreferencesKey("account")
     private val offlineRoot get() = File(context.noBackupFilesDir, "offline-files")
@@ -303,16 +313,13 @@ internal class AccountVault(private val context: Context) {
         val bytes = context.session.data.first()[byteArrayPreferencesKey("alert-details:${entry.slot}")]
             ?: return@withContext AlertDetails()
         try {
-            val row = JSONArray(String(unseal(bytes, detailsBinding(entry)), Charsets.UTF_8))
-            require(row.length() == 3)
-            AlertDetails(row.get(0) as Boolean, row.get(1) as Boolean, row.get(2) as Boolean)
+            decodeAlertDetails(unseal(bytes, detailsBinding(entry)))
         } catch (_: Exception) { AlertDetails() }
     }
 
     suspend fun saveAlertDetails(entry: StoredAccount, details: AlertDetails) = withContext(Dispatchers.IO) {
         val key = byteArrayPreferencesKey("alert-details:${requireNotNull(entry.slot)}")
-        val row = JSONArray().put(details.sender).put(details.destination).put(details.message)
-        val bytes = seal(keyStore().getKey(ALIAS, null) as SecretKey, row.toString().toByteArray(), detailsBinding(entry))
+        val bytes = seal(keyStore().getKey(ALIAS, null) as SecretKey, details.encode(), detailsBinding(entry))
         context.session.edit {
             check(it.contains(byteArrayPreferencesKey("drafts:${entry.slot}")))
             it[key] = bytes

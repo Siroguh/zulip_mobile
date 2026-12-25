@@ -499,6 +499,13 @@ class ZulipTest {
         val channel = rows[1].toString()
         assertNull(message(channel, user = 2))
         assertNull(message(channel, AlertDetails())!!.preview)
+        assertNull(message(channel, all.forDelivery(false))!!.preview)
+        val locked = AlertDetails(destination = true, lockScreen = true).forDelivery(false)
+        assertNull(message(channel, locked, user = 2))
+        val destination = message(channel, locked)!!.preview!!
+        assertEquals("#design › Type scale", destination.thread)
+        assertNull(destination.sender)
+        assertNull(destination.text)
         assertNull(message(rows[4].toString())!!.preview)
         val preview = message(channel)!!.preview!!
         assertEquals("Casey Lee", preview.sender)

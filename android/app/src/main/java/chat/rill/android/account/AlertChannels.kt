@@ -27,7 +27,7 @@ internal data class AlertRoute(val id: String?, val sound: AlertSound) {
 }
 
 // Slots are random per login, stable across account switches and independent of credentials.
-internal class AlertChannel(slot: UUID, val demo: Boolean = false) {
+internal class AlertChannel(val slot: UUID, val demo: Boolean = false) {
     val id = (if (demo) LOCAL else ACCOUNT) + slot
     val code = slot.toString().take(6)
     val sample = if (LOCAL_WORKSPACES && demo) LOCAL_SAMPLE else "$slot:sample"
