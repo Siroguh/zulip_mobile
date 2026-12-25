@@ -119,6 +119,9 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
             item(R.string.react) { show(null); dispatch(Action.PickReactions(message.id)) }
             if ((access != null || failed) && access != DeleteAccess.Unavailable && rules.editable(message, me.id, now) &&
                 !message.conversation.mutedDirect(LocalMutedUsers.current)) item(R.string.edit_message) { inspect(Detail.Edit) }
+            if (canDelete) item(R.string.delete_message) { show(MessagePopup.Delete) }
+            if (failed) Text(stringResource(R.string.delete_check_failed), Modifier.padding(12.dp), style = type.bodySmall)
+            else if (access == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (rules.canInspect(message, me.id, Detail.Reactions)) item(R.string.see_reactions) { inspect(Detail.Reactions) }
             item(if (message.starred) R.string.unstar else R.string.star) { apply(MessageChange.Star(!message.starred)) }
             if (reply != null) {
@@ -162,12 +165,6 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
             }
             if (rules.receipts) item(R.string.readers) { inspect(Detail.Readers) }
             if (report != null) item(R.string.report_message) { show(null); report() }
-            if (canDelete || access == null) {
-                HorizontalDivider(color = palette.outlineVariant)
-                if (canDelete) item(R.string.delete_message) { show(MessagePopup.Delete) }
-                if (failed) Text(stringResource(R.string.delete_check_failed), Modifier.padding(12.dp), style = type.bodySmall)
-                else if (access == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
         }
     }
     if (popup == MessagePopup.Delete) AlertDialog(onDismissRequest = { show(null) }, containerColor = palette.surface,

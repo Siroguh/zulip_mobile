@@ -628,6 +628,15 @@ In a read-only conversation, **Message tools** still lets you format and preview
 
 ## Message actions
 
+### Delete messages, topics and uploaded media
+
+- **Message ⋮ → Delete message** is near the top of the menu. It applies to other users’ and bots’ messages when your organization or channel grants **Delete anyone’s messages**; administrator status alone does not override modern Zulip permission settings. Confirm the sender and message before deleting.
+- **Topic actions → Delete topic** is near the top for administrators and owners. This removes every message in that topic for everyone.
+- **Account → My uploads → file → Delete file** removes your uploaded image, video or other file. **Images and videos → Manage or delete my uploads** opens the same account-wide list. Files can be referenced by multiple conversations; review the linked-message count before deleting.
+- **Channel information → Archive channel** uses Zulip’s standard archive operation. History remains readable. Stock Zulip has no permanent channel-deletion API.
+
+Deletion controls recheck server permissions and reviewed targets before submitting. These actions use the standard Zulip API; the upload list contains only files owned by the signed-in account.
+
 When composing, editing or scheduling a channel message, **Review** shows people who aren’t subscribed, groups without a subscribed member and links to private channels some readers may not be able to open. You can dismiss the notice and keep writing. If you have permission, choose **Subscribe** next to a person and confirm the channel and notification choice. This changes their access immediately and leaves your message unsent. In the demo, mention **Maya Chen** and **Design team** in **#support**, then link to **#releases**.
 
 Type `#` or choose **Message tools → Link to a channel or topic**. Tap a subscribed channel to insert its link, or **Topics** to pick a conversation. Type `#design>lay` to find “Inbox layout” in design, or `#>` to search topics in the current channel. Topic words can be in any order. **Channel only** skips topic selection. Rill inserts Zulip Markdown at the cursor and uses a permalink for ambiguous names such as `Build@123`. General chat links require feature level 346.

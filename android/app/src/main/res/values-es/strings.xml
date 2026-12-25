@@ -1300,6 +1300,7 @@
     <string name="upload_access_error">No se pudo leer el archivo. Vuelve a seleccionarlo desde la aplicación original.</string>
     <string name="upload_lost_error">No se puede reanudar la transferencia. Revisa Mis archivos subidos antes de empezar de nuevo.</string>
     <string name="uploads">Mis archivos subidos</string>
+    <string name="manage_uploaded_media">Gestionar o eliminar mis archivos subidos</string>
     <string name="uploads_search">Nombre de archivo o ID de mensaje</string>
     <string name="uploads_unused">Sin usar</string>
     <string name="uploads_newest">Más recientes primero</string>

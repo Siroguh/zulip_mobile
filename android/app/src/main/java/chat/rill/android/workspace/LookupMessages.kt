@@ -39,6 +39,9 @@ internal fun LookupHeader(page: LookupPage, store: WorkspaceStore, state: Worksp
             }
             Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), lookup::refresh)
         }
+        TextButton({ store.uploads.open() }, Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.manage_uploaded_media))
+        }
         return
     }
     var search by remember(feed) { mutableStateOf<TextFieldValue?>(null) }

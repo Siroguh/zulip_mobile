@@ -2239,9 +2239,14 @@ class WorkspaceTest {
         assertEquals(DeleteAccess.None, client.deleteAccess(old, policy))
         local = DeleteGroups(any = permit)
         assertEquals(DeleteAccess.Any, client.deleteAccess(old.copy(sender = member), policy))
+        // A delete-any grant also covers expired messages from someone else's bot.
+        assertEquals(DeleteAccess.Any, client.deleteAccess(old.copy(sender = bot), policy))
         val dm = old.copy(conversation = Conversation.Direct.of(listOf(member), actor))
         assertEquals(DeleteAccess.None, client.deleteAccess(dm, policy))
         assertEquals(DeleteAccess.Any, client.deleteAccess(dm, policy.copy(delete = DeleteGroups(any = permit))))
+        val botDm = old.copy(sender = bot, conversation = Conversation.Direct.of(listOf(bot), actor))
+        assertEquals(DeleteAccess.None, client.deleteAccess(botDm, policy))
+        assertEquals(DeleteAccess.Any, client.deleteAccess(botDm, policy.copy(delete = DeleteGroups(any = permit))))
         assertEquals(DeleteAccess.Own, client.deleteAccess(message, MessagePolicy(245, legacyOwn = 1)))
         assertEquals(DeleteAccess.None, client.deleteAccess(message, MessagePolicy(245, legacyOwn = 4)))
         archived = true

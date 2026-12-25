@@ -79,6 +79,31 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
         Tool(R.drawable.ms_more_vert, stringResource(if (thread == null) R.string.view_actions else R.string.topic_actions)) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.surface,
             shape = MaterialTheme.shapes.large) {
+            if (menu && review != null && thread != null) key(review) {
+                var loading by remember { mutableStateOf(true) }
+                var failed by remember { mutableStateOf(false) }
+                var permissions by remember { mutableStateOf<MoveAccess?>(null) }
+                LaunchedEffect(Unit) {
+                    try { permissions = check(review) } catch (e: ChatFailure) { failed = e.problem != Problem.Forbidden }
+                    loading = false
+                }
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+                if (failed) Text(stringResource(R.string.topic_check_failed), Modifier.padding(12.dp), style = type.bodySmall)
+                permissions?.let { access ->
+                    val sent = state.messages.last().timestamp
+                    val move = access.movable(sent, policyTime(state.messageRules, sent))
+                    val target = thread.toggleResolved()
+                    val resolve = access.resolve && thread.topic.isNotEmpty() && target.topic.isNotEmpty() &&
+                        state.topicRules.canonical(target.topic) == target.topic
+                    if (resolve) DropdownMenuItem(text = { Text(stringResource(if (thread.resolved) R.string.unresolve else R.string.resolve)) },
+                        enabled = ready && state.topicIssue(target) == null, onClick = { menu = false; dispatch(Action.ToggleResolved) })
+                    if (move) DropdownMenuItem(text = { Text(stringResource(R.string.move_topic)) }, enabled = ready,
+                        onClick = { menu = false; dispatch(Action.MoveTopic(review)) })
+                    if (access.admin) DropdownMenuItem(text = { Text(stringResource(R.string.delete_topic), color = palette.error) }, enabled = ready,
+                        onClick = { menu = false; deleting = true })
+                    if (resolve || move || access.admin) HorizontalDivider(color = palette.outlineVariant)
+                }
+            }
             if (menu && state.mutesLoaded && inbox != null &&
                 (screen is Screen.Thread || screen is Screen.Home || screen is Screen.Results && screen.inbox)) {
                 val direct = screen == Screen.Home(Tab.Direct)
@@ -174,31 +199,6 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
             TopicChoices(thread, state, featureLevel) { value ->
                 menu = false
                 dispatch(Action.SetVisibility(value))
-            }
-            if (menu && review != null) key(review) {
-                var loading by remember { mutableStateOf(true) }
-                var failed by remember { mutableStateOf(false) }
-                var permissions by remember { mutableStateOf<MoveAccess?>(null) }
-                LaunchedEffect(Unit) {
-                    try { permissions = check(review) } catch (e: ChatFailure) { failed = e.problem != Problem.Forbidden }
-                    loading = false
-                }
-                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
-                if (failed) Text(stringResource(R.string.topic_check_failed), Modifier.padding(12.dp), style = type.bodySmall)
-                permissions?.let { access ->
-                    val sent = state.messages.last().timestamp
-                    val move = access.movable(sent, policyTime(state.messageRules, sent))
-                    val target = thread.toggleResolved()
-                    val resolve = access.resolve && thread.topic.isNotEmpty() && target.topic.isNotEmpty() &&
-                        state.topicRules.canonical(target.topic) == target.topic
-                    if (resolve || move || access.admin) HorizontalDivider(color = palette.outlineVariant)
-                    if (resolve) DropdownMenuItem(text = { Text(stringResource(if (thread.resolved) R.string.unresolve else R.string.resolve)) },
-                        enabled = ready && state.topicIssue(target) == null, onClick = { menu = false; dispatch(Action.ToggleResolved) })
-                    if (move) DropdownMenuItem(text = { Text(stringResource(R.string.move_topic)) }, enabled = ready,
-                        onClick = { menu = false; dispatch(Action.MoveTopic(review)) })
-                    if (access.admin) DropdownMenuItem(text = { Text(stringResource(R.string.delete_topic), color = palette.error) }, enabled = ready,
-                        onClick = { menu = false; deleting = true })
-                }
             }
         }
     }

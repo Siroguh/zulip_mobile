@@ -1299,6 +1299,7 @@
     <string name="upload_access_error">Couldn’t read this file. Select it again from the original app.</string>
     <string name="upload_lost_error">This transfer can’t resume. Check My uploads before starting over.</string>
     <string name="uploads">My uploads</string>
+    <string name="manage_uploaded_media">Manage or delete my uploads</string>
     <string name="uploads_search">File name or message ID</string>
     <string name="uploads_unused">Unused</string>
     <string name="uploads_newest">Newest first</string>
