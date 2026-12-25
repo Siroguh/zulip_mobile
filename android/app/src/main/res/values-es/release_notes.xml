@@ -6,6 +6,8 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Notas de la versión</string>
 
+    <string name="release_0115_lock_screen">En «Avisos en este teléfono» puedes mostrar el remitente, el destino y la vista previa del mensaje en la pantalla de bloqueo. Se activa por cuenta y respeta los ajustes de privacidad de Android.</string>
+
     <string name="release_0114_delete">Si tienes permiso, encontrarás «Eliminar mensaje» y «Eliminar tema» al principio de sus menús. El permiso para eliminar mensajes de cualquier usuario también incluye los de los bots.</string>
     <string name="release_0114_media">Abre «Mis archivos subidos» desde «Imágenes y vídeos» para revisar los mensajes vinculados y eliminar archivos que hayas subido.</string>
 

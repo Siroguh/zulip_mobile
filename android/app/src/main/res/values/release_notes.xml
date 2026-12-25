@@ -6,6 +6,8 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Release notes</string>
 
+    <string name="release_0115_lock_screen">In “Alerts on this phone”, choose whether the lock screen shows the sender, destination and message preview. This option is off by default for each account and respects Android’s privacy settings.</string>
+
     <string name="release_0114_delete">Find Delete message and Delete topic near the top of their menus when you have permission. This includes messages from other people and bots if you can delete anyone’s messages.</string>
     <string name="release_0114_media">Open My uploads from Images and videos to review linked messages and delete files you uploaded.</string>
 
