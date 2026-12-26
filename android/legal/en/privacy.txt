@@ -32,7 +32,13 @@ Signing out removes that account’s local data, including its saved key, drafts
 
 Notifications and permissions
 
-If you enable background checks for an account, Android schedules network requests roughly every 15 minutes, including after a restart. Zurill checks unread activity and retrieves eligible messages. Android can delay checks. Turn them off in notification settings. The release app does not use Firebase Cloud Messaging. Only specially configured developer builds can use it for instant alerts after you opt in.
+If you enable background checks for an account, Android schedules network requests roughly every 15 minutes, including after a restart. Zurill checks unread activity and retrieves eligible messages. Android can delay checks. Turn them off in notification settings.
+
+You can then start direct alerts for that account. Zurill stays connected to your Zulip server in the background. The server can send message text even for messages that won’t trigger alerts. Zurill ignores that text and runs the same checks for new messages, deletions and changes in read status. Your mute, Do Not Disturb and preview settings still apply. Direct alerts add no new recipients of your data.
+
+Stop direct alerts for one account in notification settings or tap Stop on the silent status notification for all accounts. Periodic checks remain enabled. Listening can use more data and battery. Android’s battery optimization exception is optional, requested separately and applies to all accounts.
+
+The release app does not use Firebase Cloud Messaging. Only specially configured developer builds can use it for instant alerts after you opt in.
 
 Notification permission lets Zurill show alerts. Sender, conversation, message preview and lock-screen details start off. Android receives the details you enable. Zurill keeps up to 20 message alerts per account for up to 24 hours each. Android notification history and apps with notification access may keep details longer, even after you clear alerts.
 

@@ -6,6 +6,10 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Notas de la versión</string>
 
+    <string name="release_0119_direct">Para recibir avisos antes sin usar notificaciones push, abre «Avisos en este teléfono», activa las comprobaciones en segundo plano para esta cuenta y pulsa «Iniciar avisos directos». Zurill mantiene la conexión con tu servidor de Zulip y respeta tus ajustes de avisos y privacidad.</string>
+    <string name="release_0119_stop">Detén los avisos directos de una cuenta en los ajustes o pulsa «Detener» en la notificación silenciosa para detenerlos en todas. Las comprobaciones periódicas siguen programadas aunque se pierda la conexión.</string>
+    <string name="release_0119_battery">Mantener la conexión puede consumir más datos y batería. Por separado, puedes pedir a Android que excluya a Zurill de la optimización de batería para todas las cuentas. Aun así, los avisos pueden retrasarse o no llegar.</string>
+
     <string name="release_0118_zurill">Busca el lince en el nuevo icono de Zurill. Zurill se instala por separado. Vuelve a iniciar sesión para ver tus conversaciones. Los borradores locales y los ajustes se quedan en la aplicación anterior.</string>
     <string name="release_0118_legal">Abre Términos y privacidad antes de iniciar sesión o desde Acerca de para consultar la política de privacidad y las licencias sin conexión y guardar el código fuente de terceros.</string>
     <string name="release_0118_services">Usa las comprobaciones periódicas en segundo plano para recibir avisos. Esta versión no ofrece avisos instantáneos ni búsqueda externa de GIF. Puedes seguir subiendo y reproduciendo GIF.</string>

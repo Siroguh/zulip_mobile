@@ -6,6 +6,9 @@
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <queries>
@@ -36,6 +39,11 @@
             </intent-filter>
         </service>
         <service android:name=".account.AlertJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
+        <service android:name=".account.DirectAlertService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Continuous user-requested Zulip chat event listener for message alerts when compatible push delivery is unavailable. The user can stop listening from the ongoing notification." />
+        </service>
+        <receiver android:name=".account.StopDirectAlerts" android:exported="false" />
         <receiver android:name=".account.AlertDismissal" android:exported="false" />
         <receiver android:name=".account.AlertCommandReceiver" android:exported="false" />
         <provider android:name=".workspace.CameraProvider" android:authorities="${applicationId}.camera"

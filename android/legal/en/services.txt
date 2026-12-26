@@ -22,4 +22,8 @@ Write with OpenCode is a separate, optional connection to a server you pair. Che
 
 Alerts
 
-The release app uses optional periodic checks with your Zulip server. It does not use Firebase Cloud Messaging. Only configured developer builds can use Firebase Cloud Messaging through Google Play services after you opt in to instant alerts. Delivery then involves Google and Zulip’s push infrastructure, including device registration and routing identifiers.
+When compatible push delivery is unavailable, you can enable periodic background checks for an account and then start direct alerts. An Android foreground service listens for changes on your Zulip server without a push intermediary. Periodic checks remain scheduled if the connection drops or you stop the service.
+
+Listening can use more data and battery. You can separately ask Android to exempt Zurill from battery optimization. This optional setting affects all accounts and can reduce delays while the phone is idle. You can change it in Android settings. Android or network conditions can still delay or prevent delivery.
+
+The release app does not use Firebase Cloud Messaging. Only configured developer builds can use Firebase Cloud Messaging through Google Play services after you opt in to instant alerts. Delivery then involves Google and Zulip’s push infrastructure, including device registration and routing identifiers.

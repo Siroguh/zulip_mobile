@@ -1,0 +1,6 @@
+<resources>
+    <string name="direct_service_channel">Estado de los avisos directos</string>
+    <string name="direct_service_title">Avisos directos activados</string>
+    <string name="direct_service_text">Esperando mensajes nuevos. Pulsa Detener para desactivar los avisos directos de todas las cuentas.</string>
+    <string name="direct_service_stop">Detener</string>
+</resources>

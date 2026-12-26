@@ -24,6 +24,7 @@ import chat.zurill.android.account.SessionModel
 import chat.zurill.android.account.AccountPicker
 import chat.zurill.android.account.LaunchScreen
 import chat.zurill.android.account.AndroidAlerts
+import chat.zurill.android.account.DirectAlerts
 import chat.zurill.android.account.SignIn
 import chat.zurill.android.account.ShareAccount
 import chat.zurill.android.ui.ZurillTheme
@@ -105,6 +106,12 @@ class MainActivity : ComponentActivity() {
             val session by model.session.collectAsStateWithLifecycle()
             val counts by model.unreads.state.collectAsStateWithLifecycle()
             val workspace = session.workspace.takeUnless { session.adding || session.preview != null }
+            // Only a visible app may restore an opted-in listener. A periodic job
+            // can also start this process, even when Android has just rebooted.
+            LifecycleResumeEffect(Unit) {
+                DirectAlerts.visible(applicationContext, true)
+                onPauseOrDispose { DirectAlerts.visible(applicationContext, false) }
+            }
             LifecycleStartEffect(workspace) {
                 DiagramSession.start(workspace != null)
                 onStopOrDispose { DiagramSession.stop() }

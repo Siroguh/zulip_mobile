@@ -220,6 +220,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
         suspend fun commit() {
             vault.save(next)
             saved = next
+            removed.forEach(DirectAlerts::removed)
         }
         if (removed.isEmpty()) commit()
         else {
@@ -245,6 +246,9 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
                 vault.save(saved)
                 true
             } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+            first.slot?.let { slot ->
+                if (written) DirectAlerts.reconnect(slot) else DirectAlerts.stop(getApplication(), slot)
+            }
             return KeyReplacement(key, written)
         } finally {
             mutable.value = mutable.value.copy(busy = false)
@@ -259,6 +263,7 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
             }
         } catch (e: ChatFailure) {
             if (entry.slot != null && (e.problem == Problem.Credentials || e.problem == Problem.Forbidden)) {
+                DirectAlerts.stop(getApplication(), entry.slot)
                 val storage = vault.offline(entry)
                 storage.size?.let { storage.save(it, null) }
                 storage.files.retain(emptySet())
@@ -278,7 +283,10 @@ class SessionModel(application: Application) : AndroidViewModel(application) {
                 if (it.draftSaveFailed.value) throw ChatFailure(Problem.Storage)
             }
             persist(listOf(verified) + saved.filterNot { it.id == null || it.id == verified.id })
-            if (replace) workspaces.remove(id)
+            if (replace) {
+                DirectAlerts.reconnect(requireNotNull(verified.slot))
+                workspaces.remove(id)
+            }
         }
         val slot = requireNotNull(saved.first().slot)
         val store = workspaces[id] ?: workspaces.open(id.origin, client, vault.drafts(saved.first(), client.me),

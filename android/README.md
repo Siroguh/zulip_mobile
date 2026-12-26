@@ -15,7 +15,7 @@ Requires Android 13 (API 33) or newer. Zurill installs as `chat.zurill.android`.
 
 The [launcher icon](../shared/brand/icon.svg) uses a black lynx on orange. Themed icons and notifications use its [silhouette](../shared/brand/symbol.svg). The [sign-in logo](../shared/brand/logo.svg) combines it with [custom lettering](../shared/brand/wordmark.svg) based on [Space Grotesk](https://github.com/floriankarsten/space-grotesk). The letters are outlines and need no installed font.
 
-Only authorized debug testing can use `-PzurillPushResources=/path/to/res`. Supply a project whose sender is supported by the push forwarding service and whose owner permits this use. The release variant excludes that resource directory and the Firebase delivery components. Use periodic checks for notifications in release builds.
+Only authorized debug testing can use `-PzurillPushResources=/path/to/res`. Supply a project whose sender is supported by the push forwarding service and whose owner permits this use. The release variant excludes that resource directory and the Firebase delivery components. Release builds offer periodic checks and optional [direct alerts](#direct-alerts).
 
 Gradle caches the task configuration in `android/.gradle/` between builds. Run `scripts/check.sh` twice with the same options to check for `Configuration cache entry reused`. Use `scripts/check.sh --no-configuration-cache` to diagnose a configuration problem.
 
@@ -33,19 +33,24 @@ The proposed license covers a one-time purchase. This client has no checkout, su
 
 Before distribution, reconcile the app’s privacy text with the seller’s actual order, support and retention practices, contracts, hosting and international transfers. Publish the approved policy on a public HTTPS page and verify it against the packaged copy. For Play, review the [user data rules](https://support.google.com/googleplay/android-developer/answer/10144311) and [Data safety form](https://support.google.com/googleplay/android-developer/answer/10787469) for this exact binary and every SDK. Include server sign-in, user content and files, optional OpenCode processing, notification previews, user-directed external links and the seller’s own operations. The seller must separately authorize distribution and retain the evidence of rights, approvals and signing custody.
 
+Before Google Play submission, substantiate both direct alert permissions for the proposed build:
+
+- Explain why the continuous, user-started listener needs a [`specialUse` foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#special-use) and why no standard type fits. Review the manifest subtype and complete the [Play Console declaration](https://support.google.com/googleplay/android-developer/answer/13392821) with the impact of deferral or interruption and a video showing start, visible status and Stop.
+- Review the [Doze and App Standby exemption criteria](https://developer.android.com/training/monitoring-device-state/doze-standby#exemption-cases) separately. Document the impact on core messaging and why compatible Firebase Cloud Messaging (FCM) cannot meet that need. Omitting FCM alone does not justify `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. Remove any unsupported request and its permission before submission.
+
 Open [Tags](https://tangled.org/) while signed in to Tangled. Download the APK and its `.sha256` file for the selected version. Run `sha256sum --check <filename>.apk.sha256` using the downloaded filename. Releases through 0.1.17 use a different application ID. Install Zurill separately and sign in again.
 
-For each release, increase `versionCode` and set `versionName` in `app/build.gradle.kts`. Before tagging, run `scripts/release.sh v0.1.18` locally with the matching version, JDK 17, the SDK and `jq`. This runs tests and lint, builds both variants and validates the unsigned APK in `app/build/outputs/apk/release/`.
+For each release, increase `versionCode` and set `versionName` in `app/build.gradle.kts`. Before tagging, run `scripts/release.sh v0.1.19` locally with the matching version, JDK 17, the SDK and `jq`. This runs tests and lint, builds both variants and validates the unsigned APK in `app/build/outputs/apk/release/`.
 
 Push a branch such as `release/v0.1.1` to build on Tangled before tagging. Both release branches and `v` tags use `--apk-only` to fit the hosted runner’s time limit. This builds only the release variant, skips tests and lint, verifies the package, variant, version and size, and prints the unsigned APK’s SHA-256. Both build paths check the archive, DEX files, resource table and manifest for development content with `scripts/CheckRelease.java`. Keep the R8 mapping for the published APK locally to interpret crash traces. Signing and publication are separate so CI never needs the signing key.
 
 ### Publisher details
 
-Debug builds and releases without publisher details carry an evaluation notice in all eight documents. For an unsigned commercial candidate, set `ZURILL_PUBLISHER` to an absolute path outside the repository and run `scripts/release.sh v0.1.18 -PzurillPublisher="$ZURILL_PUBLISHER"`. Use UTF-8, one literal `key=value` per line. Supply `seller`, `rightsHolder`, `country`, `address`, `registration` (applicable public tax and registration information), `supportEmail`, `privacyEmail` and `privacyUrl` (public HTTPS, without credentials or a query string). All eight values are **public inside the APK**. Keep signing details and private records separate. `scripts/CheckPublisher.java` checks the complete English and Spanish documents against the publisher file before signing. It cannot verify identities, approvals or the contents of the public website.
+Debug builds and releases without publisher details carry an evaluation notice in all eight documents. For an unsigned commercial candidate, set `ZURILL_PUBLISHER` to an absolute path outside the repository and run `scripts/release.sh v0.1.19 -PzurillPublisher="$ZURILL_PUBLISHER"`. Use UTF-8, one literal `key=value` per line. Supply `seller`, `rightsHolder`, `country`, `address`, `registration` (applicable public tax and registration information), `supportEmail`, `privacyEmail` and `privacyUrl` (public HTTPS, without credentials or a query string). All eight values are **public inside the APK**. Keep signing details and private records separate. `scripts/CheckPublisher.java` checks the complete English and Spanish documents against the publisher file before signing. It cannot verify identities, approvals or the contents of the public website.
 
 ### Signing a reviewed APK
 
-The signing custodian runs `scripts/sign-release.sh v0.1.18` on Linux with JDK 17, Build Tools 36.0.0, Bash, GNU coreutils and Python 3.9+. Use absolute paths outside the checkout. No input may be writable by group or others. Set the following environment variables locally:
+The signing custodian runs `scripts/sign-release.sh v0.1.19` on Linux with JDK 17, Build Tools 36.0.0, Bash, GNU coreutils and Python 3.9+. Use absolute paths outside the checkout. No input may be writable by group or others. Set the following environment variables locally:
 
 - `ZURILL_PUBLISHER`: the reviewed `.properties` file used to build the APK.
 - `ZURILL_APPROVAL`: the release-specific authorization record described below.
@@ -55,7 +60,7 @@ The signing custodian runs `scripts/sign-release.sh v0.1.18` on Linux with JDK 1
 
 The approval record is ASCII, one `key=value` per line with LF endings and no comments or blank lines. Set `tag` to the exact version including `v`. Supply `ownershipRef`, `trademarkRef`, `distributionRef`, `hostedServicesRef`, `privacyRef`, `termsRef`, `taxStoreRef` and `signingCustodyRef`. Each value identifies a written decision on file (3–200 characters, starting with a letter or digit, containing both, with `._:/-` also allowed). Verify the scope and authenticity of each decision separately. Include `publisherSha256`, `unsignedApkSha256` and `certificateSha256` as 64 lowercase hex characters each. Hash the raw publisher file, reviewed `app-release-unsigned.apk` and the approved DER signing certificate, respectively.
 
-The script checks those hashes, the app ID, version, R8 mapping, release contents, publisher documents, alignment and signing identity. It refuses debug signing and existing output tags. After signing, it verifies the signature and writes the APK and `.apk.sha256` together under `$ZURILL_OUTPUT_DIR/v0.1.18/artifacts/`. Keep the sibling `private/` directory confidential. Test a fresh installation on the target device before an authorized upload. The script never uploads, tags or publishes anything.
+The script checks those hashes, the app ID, version, R8 mapping, release contents, publisher documents, alignment and signing identity. It refuses debug signing and existing output tags. After signing, it verifies the signature and writes the APK and `.apk.sha256` together under `$ZURILL_OUTPUT_DIR/v0.1.19/artifacts/`. Keep the sibling `private/` directory confidential. Test a fresh installation on the target device before an authorized upload. The script never uploads, tags or publishes anything.
 
 ## First run
 
@@ -87,7 +92,7 @@ After **Continue**, **Create an account** opens the organization’s registratio
 
 Zurill exchanges passwords for an API key only at the entered origin, without following redirects. It verifies the profile before encrypting the account email, server and key in DataStore with an Android Keystore key. Passwords are never saved. The session is excluded from backup and device transfer. Sign out from the account button at the top left.
 
-**Account → Switch account → Add account** connects another organization or user. Tap an account to switch. Back cancels adding an account and returns to your workspace. Only the visible account runs a live event queue. Each account keeps separate local drafts, navigation and messages. On restart Zurill opens the most recently selected account; if it cannot reconnect, **Switch account** is available on the retry screen. Sign out of the current account from Account, or use the × beside another account in the switcher. Signing out discards that account’s local drafts. The demo is separate and never saved.
+**Account → Switch account → Add account** connects another organization or user. Tap an account to switch. Back cancels adding an account and returns to your workspace. Only the visible account runs the full workspace event queue. [Direct alerts](#direct-alerts) use a separate queue for each account you enable. Each account keeps separate local drafts, navigation and messages. On restart Zurill opens the most recently selected account; if it cannot reconnect, **Switch account** is available on the retry screen. Sign out of the current account from Account, or use the × beside another account in the switcher. Signing out discards that account’s local drafts. The demo is separate and never saved.
 
 A dot on **Account** means another account has unread messages. **Switch account** shows the live Inbox total for the current account. While Zurill is in the foreground, it checks the others every two minutes and when you open the list, reusing results for 15 seconds. **Refresh other accounts** checks immediately. These checks require Zulip 8.0 (feature level 213) or later and fetch counts and unread IDs without message bodies. A `+` marks a lower bound. If a check fails, the last known total is labeled offline or the count is shown as unavailable.
 
@@ -485,7 +490,7 @@ In **Account → Organization settings → Email and push policy**, owners and a
 
 On Zulip feature levels 500–501 and 504+, requiring encrypted push stops delivery to older apps. Levels 409–499 and 502–503 can only hide content in legacy notifications. Zurill shows the effect supported by the server. This organization setting does not register the current device.
 
-**Account → Notifications → Do Not Disturb** silences instant alerts and pauses Zurill’s background checks and test notifications across all accounts on this phone. It clears existing message alerts and keeps each account’s choices. Turn it off there or tap **Resume alerts** in **Alerts on this phone**. Messages sent through the second you resumed stay silent, using the phone’s clock. Email, other devices and Android’s system settings stay unchanged. The demo has its own switch.
+**Account → Notifications → Do Not Disturb** silences instant alerts and pauses direct alerts, background checks and test notifications across all accounts on this phone. It clears existing message alerts and keeps each account’s choices. Turn it off there or tap **Resume alerts** in **Alerts on this phone**. Messages sent through the second you resumed stay silent, using the phone’s clock. Email, other devices and Android’s system settings stay unchanged. The demo has its own switch.
 
 In a configured debug build, **Alerts on this phone → Instant alerts** requires Zulip feature level 470+ and Google Play services. **Check registration** respects removals made elsewhere. Only **Turn on instant alerts** registers a new device. Reopen this screen after testing from **Mobile devices** to see the last encrypted test received from Zulip. Local tests don’t count. Signing out erases the local keys and requests removal of this device from Zulip.
 
@@ -498,7 +503,21 @@ Two optional settings start off, including for accounts already using background
 
 Select either or both, then **Turn on background checks** or **Update background checks**. Changing the selection clears this account’s alerts and skips existing messages. The 100-message limit is shared: DMs and mentions come first, then enabled channel notifications, then other topics checked for alert words. Each check also rechecks outstanding alerts. Busy accounts can miss alerts. The demo can preview the notification without scheduling a job.
 
-Instant alerts and background checks group messages separately for each account, by channel and topic or by the full set of DM participants. Expand a group to open a specific message, or tap its summary to open the newest remaining message. Zurill opens the matching account with automatic reading paused. Swipe away one alert or the whole group to dismiss it without marking messages read.
+### Direct alerts
+
+When compatible Firebase Cloud Messaging (FCM) delivery is unavailable, open **Account → Notifications → Alerts on this phone**. Choose **Turn on background checks**, allow notifications and wait for the first check. Then tap **Start direct alerts** for this account. Repeat for each account you want to monitor.
+
+Zurill’s foreground service listens for message arrivals, deletions and read status changes directly from your Zulip server. Events can include message text. Zurill ignores that text and runs the usual background check, with the same scope, mutes, preview and lock-screen choices. No additional service receives your data. Zurill tries to reconnect after network interruptions. Periodic checks remain scheduled even if listening stops.
+
+Choose **Stop direct alerts** in settings for one account or **Stop** on the silent status notification for all accounts. **Turn off background checks** stops both methods for that account.
+
+After a phone restart or if Android ends the process, open Zurill to resume the accounts you enabled. The periodic job cannot start the foreground service. Signing out or blocking notifications for an account stops its listener.
+
+Listening can use more data and battery. **Request a battery exception** opens a separate Android prompt or settings screen. You can decline and keep listening. An exception applies to all Zurill accounts and may reduce delays while idle. Android can still stop the service, and alerts can be late or missed. Change the exception in Android settings. The demo skips listening but opens the real app-wide battery setting.
+
+### Message alerts
+
+Zurill groups message alerts separately for each account, by channel and topic or by the full set of DM participants. Expand a group to open a specific message, or tap its summary to open the newest remaining message. Zurill opens the matching account with automatic reading paused. Swipe away one alert or the whole group to dismiss it without marking messages read.
 
 Unlock the phone and expand an individual message alert to **Reply** or **Mark as read**. **Reply** sends to the original topic or everyone in the DM, leaves your draft alone and dismisses that alert. **Mark as read** covers the conversation up to and including the selected message. Later messages stay unread. Neither action switches the account open in Zurill. Summaries and test notifications have no actions.
 
@@ -506,7 +525,7 @@ Both actions need a connection. Zurill checks the account and verifies that the 
 
 Zurill removes individual alerts when it confirms a read or deletion, receives a removal from Zulip or finds that a message no longer qualifies during a background check. Other messages in the conversation stay available. Each account keeps up to 20 message alerts for up to 24 hours each. Checking again doesn’t extend that time. An alert from an earlier app version can stay separate until opened, cleared or expired. Turning off delivery or signing out clears that account’s alerts and saved position.
 
-In **Account → Notifications → Alerts on this phone → Notification details**, choose **Sender name**, **Channel and topic or DM type** and **Message preview** independently. All three start off. The destination shows the channel and topic, or identifies a direct message and the group size for group DMs. It never lists DM participants. Your choices apply to both delivery methods, survive pausing or switching methods and are removed on sign-out.
+In **Account → Notifications → Alerts on this phone → Notification details**, choose **Sender name**, **Channel and topic or DM type** and **Message preview** independently. All three start off. The destination shows the channel and topic, or identifies a direct message and the group size for group DMs. It never lists DM participants. Your choices apply to all delivery methods, survive pausing or switching methods and are removed on sign-out.
 
 **Show selected details on the lock screen** starts off for every account. Upgrading keeps your previous selections. By default, Zurill asks Android to hide alerts on a secure lock screen, and alerts received while locked stay generic after unlocking. Turn this option on to include the selected details in new alerts even when the phone is locked. Anyone who can see the screen may read them. Android’s lock-screen settings and device policy can still hide details or entire alerts. Group summaries stay generic. The public version has no details or actions. Replying and marking messages read still require unlocking. Turning off any of these four options clears this account’s current alerts, including test notifications.
 
@@ -514,7 +533,7 @@ Instant alerts use the plain text inside the encrypted notification. Background 
 
 In **Account → Notifications → Alerts on this phone → Notification sound**, tap **Preview and choose sound**. Allow notifications if prompted. Android opens the category for this account, labeled **Message alerts** with a short random code. Open **Sound** to listen to tones and choose one, the phone default or silence. If necessary, switch the category from Silent to Alerting to see Sound. Labels and choices vary by phone. Return to Zurill to see the updated setting.
 
-Android keeps the choice for this account’s background checks, instant alerts and tests on this phone. Volume, Do Not Disturb and notification permissions still apply. Choosing a sound doesn’t turn on delivery or change desktop sounds. On upgrade, accounts keep using the original **Message alerts** category until you open their phone alert settings. Zurill copies its sound and importance when creating each account’s category. Blocking the original category blocks all accounts. Use **Android notification settings** to review a block. Signing out removes the account’s category.
+Android keeps the choice for this account’s message alerts and tests on this phone. Volume, Do Not Disturb and notification permissions still apply. Choosing a sound doesn’t turn on delivery or change desktop sounds. On upgrade, accounts keep using the original **Message alerts** category until you open their phone alert settings. Zurill copies its sound and importance when creating each account’s category. Blocking the original category blocks all accounts. Use **Android notification settings** to review a block. Signing out removes the account’s category.
 
 **Show test notification** uses sample text and your choices. In the demo, select **Include followed topics and channels** to try a channel alert, or clear both background options to try a DM. The demo has its own sound category and choices last for the session.
 

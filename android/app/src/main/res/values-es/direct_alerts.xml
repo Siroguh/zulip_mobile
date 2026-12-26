@@ -1,0 +1,18 @@
+<resources>
+    <string name="direct_alert_title">Avisos directos</string>
+    <string name="direct_alert_description">Mantén la conexión con Zulip para recibir avisos antes, con los ajustes de las comprobaciones en segundo plano de esta cuenta. Android muestra una notificación silenciosa. Puede aumentar el consumo de batería y datos.</string>
+    <string name="direct_alert_needs_checks">Primero activa las comprobaciones en segundo plano para esta cuenta.</string>
+    <string name="direct_alert_start">Iniciar avisos directos</string>
+    <string name="direct_alert_stop">Detener avisos directos</string>
+    <string name="direct_alert_on">Los avisos directos están activos para esta cuenta.</string>
+    <string name="direct_alert_retrying">Reconectando con Zulip… Los avisos pueden retrasarse.</string>
+    <string name="direct_alert_fallback">Las comprobaciones periódicas continúan si se pierde la conexión o detienes los avisos directos.</string>
+    <string name="direct_alert_failed">No se pudieron iniciar los avisos directos. Las comprobaciones periódicas siguen activas.</string>
+    <string name="direct_alert_demo">Los avisos directos están desactivados en la demo. Puedes probar el ajuste real de batería de Android sin iniciar ningún servicio ni conectarte a Zulip. Tu elección afecta a todas las cuentas de Zurill.</string>
+    <string name="direct_battery_title">Optimización de batería</string>
+    <string name="direct_battery_hint">Opcional: excluir a Zurill de la optimización puede reducir los retrasos con el teléfono en reposo. Afecta a todas las cuentas y puede aumentar el consumo de batería. Android aún puede detener los avisos directos.</string>
+    <string name="direct_battery_request">Solicitar una excepción de batería</string>
+    <string name="direct_battery_exempt">Zurill ya está exenta de la optimización de batería. Android aún puede detener los avisos directos.</string>
+    <string name="direct_battery_unchanged">La optimización de batería sigue activa. Los avisos directos no requieren una excepción.</string>
+    <string name="direct_battery_unavailable">Este ajuste de batería no está disponible. Los avisos directos no requieren una excepción.</string>
+</resources>

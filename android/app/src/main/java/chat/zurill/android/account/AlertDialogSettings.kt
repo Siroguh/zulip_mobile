@@ -43,7 +43,7 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
     val delivery = alerts.takeUnless { demo }
     val checked = state?.checked
     val instant = state?.instant
-    val receiving = instant != null && instant.status != InstantStatus.Removing
+    val receiving = state.receivingPush
     val ready = remember(context, demo) { !demo && PushSync.configured(context) }
     val savedScope = state?.scope ?: AlertScope()
     var scope by remember(alerts, savedScope, checked != null) { mutableStateOf(savedScope) }
@@ -244,6 +244,24 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
             if (delivery != null && checked != null) ActionButton(stringResource(R.string.alert_disable), enabled, secondary = true) {
                 sent = false
                 delivery.run(AlertAction.Disable)
+            }
+            if (LOCAL_WORKSPACES && demo) {
+                DirectAlertHeading()
+                Text(stringResource(R.string.direct_alert_demo), style = type.bodySmall)
+                BatteryOptimization()
+            } else if (!demo) {
+                val active by DirectAlerts.active.collectAsStateWithLifecycle()
+                val retrying by DirectAlerts.retrying.collectAsStateWithLifecycle()
+                val control = directAlertControl(state, supported, mode, allowed, slot in active)
+                key(slot) {
+                    DirectAlertControls(control, mode.paused == true, slot in retrying, start = {
+                        // Recheck at the tap. Permission results must never start a service.
+                        val permitted = refresh()?.allowed == true
+                        val current = directAlertControl(delivery?.state?.value, supported, pause.state.value, permitted,
+                            slot in DirectAlerts.active.value)
+                        current == DirectAlertControl.Start && DirectAlerts.start(context, slot)
+                    }, stop = { DirectAlerts.stop(context, slot) })
+                }
             }
         } }, confirmButton = { TextButton(back) { Text(stringResource(R.string.back)) } })
 }

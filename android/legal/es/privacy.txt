@@ -32,7 +32,13 @@ Al cerrar sesión se eliminan los datos locales de esa cuenta, incluidos la clav
 
 Notificaciones y permisos
 
-Si activas las comprobaciones en segundo plano para una cuenta, Android programa consultas por internet aproximadamente cada 15 minutos, incluso después de reiniciar el dispositivo. Zurill comprueba la actividad pendiente de leer y obtiene los mensajes que cumplen los requisitos. Android puede retrasar las consultas. Puedes desactivarlas en los ajustes de notificaciones. La versión de distribución no usa Firebase Cloud Messaging. Solo las versiones de desarrollo configuradas para ello pueden usarlo para avisos instantáneos si los activas expresamente.
+Si activas las comprobaciones en segundo plano para una cuenta, Android programa consultas por internet aproximadamente cada 15 minutos, incluso después de reiniciar el dispositivo. Zurill comprueba la actividad pendiente de leer y obtiene los mensajes que cumplen los requisitos. Android puede retrasar las consultas. Puedes desactivarlas en los ajustes de notificaciones.
+
+Después puedes iniciar los avisos directos para esa cuenta. Zurill mantiene la conexión con tu servidor de Zulip en segundo plano. El servidor puede enviar el texto de los mensajes, incluso de los que no generan avisos. Zurill ignora ese texto y realiza las mismas comprobaciones cuando llegan mensajes, se borran o cambia su estado de lectura. Respeta las conversaciones y personas silenciadas, el modo «No molestar» y los ajustes de vista previa. Los avisos directos no añaden nuevos destinatarios de tus datos.
+
+Puedes detener los avisos directos de una cuenta en los ajustes de notificaciones o de todas pulsando «Detener» en la notificación silenciosa de estado. Las comprobaciones periódicas siguen activas. Mantener la conexión puede consumir más datos y batería. La excepción de optimización de batería de Android es opcional, se solicita por separado y afecta a todas las cuentas.
+
+La versión de distribución no usa Firebase Cloud Messaging. Solo las versiones de desarrollo configuradas para ello pueden usarlo para avisos instantáneos si los activas expresamente.
 
 El permiso de notificaciones permite mostrar avisos. Al principio están desactivados el nombre del remitente, los datos de la conversación, la vista previa y los detalles en la pantalla de bloqueo. Android recibe los detalles que actives. Zurill conserva hasta 20 avisos de mensajes por cuenta durante un máximo de 24 horas cada uno. El historial de notificaciones de Android y las aplicaciones con acceso a las notificaciones pueden conservarlos más tiempo, incluso si borras los avisos.
 

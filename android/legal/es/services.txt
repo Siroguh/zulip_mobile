@@ -22,4 +22,8 @@ Cuando confirmas que quieres resumir un tema, Zurill envía la solicitud a tu se
 
 Avisos
 
-La versión de distribución ofrece comprobaciones periódicas opcionales en tu servidor de Zulip. No usa Firebase Cloud Messaging. Solo las versiones de desarrollo configuradas para ello pueden usar Firebase Cloud Messaging a través de los servicios de Google Play si activas expresamente los avisos instantáneos. En ese caso, Google y la infraestructura de notificaciones push de Zulip intervienen en la entrega y se usan identificadores para registrar el dispositivo y dirigir los avisos.
+Si no hay un servicio de notificaciones push compatible, puedes activar las comprobaciones periódicas en segundo plano para una cuenta y después iniciar los avisos directos. Un servicio en primer plano de Android recibe los cambios de tu servidor de Zulip sin intermediarios de notificaciones push. Las comprobaciones periódicas siguen programadas si se pierde la conexión o detienes el servicio.
+
+Mantener la conexión puede consumir más datos y batería. Por separado, puedes pedir a Android que excluya a Zurill de la optimización de batería. Esta opción afecta a todas las cuentas y puede reducir los retrasos con el teléfono en reposo. Puedes cambiarla en los ajustes de Android. Aun así, Android o las condiciones de la red pueden retrasar o impedir la entrega.
+
+La versión de distribución no usa Firebase Cloud Messaging. Solo las versiones de desarrollo configuradas para ello pueden usar Firebase Cloud Messaging a través de los servicios de Google Play si activas expresamente los avisos instantáneos. En ese caso, Google y la infraestructura de notificaciones push de Zulip intervienen en la entrega y se usan identificadores para registrar el dispositivo y dirigir los avisos.

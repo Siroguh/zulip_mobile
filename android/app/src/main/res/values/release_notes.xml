@@ -6,6 +6,10 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Release notes</string>
 
+    <string name="release_0119_direct">For faster alerts without push, open “Alerts on this phone”, turn on background checks for this account, then tap “Start direct alerts”. Zurill listens to your Zulip server and keeps your alert and privacy settings.</string>
+    <string name="release_0119_stop">Stop direct alerts for one account in settings or tap “Stop” on the silent notification for all accounts. Periodic checks stay scheduled even if the connection drops.</string>
+    <string name="release_0119_battery">Listening can use more data and battery. You can separately ask Android to exempt Zurill from battery optimization for all accounts. Alerts may still be late or missed.</string>
+
     <string name="release_0118_zurill">Look for the lynx on the new Zurill icon. Zurill installs separately from earlier versions. Sign in again to see your conversations. Local drafts and settings stay in the previous app.</string>
     <string name="release_0118_legal">Open Terms &amp; privacy before signing in or from About to read the privacy policy and licenses offline and save third-party source files.</string>
     <string name="release_0118_services">Use periodic background checks for notifications. Instant alerts and external GIF search are unavailable in this release. You can still upload and play GIFs.</string>

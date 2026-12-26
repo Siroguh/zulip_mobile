@@ -4,7 +4,7 @@
     <string name="instant_alerts">Avisos instantáneos</string>
     <string name="instant_demo">Prueba un aviso cifrado en este teléfono. La demo no registra el dispositivo ni se conecta a Google.</string>
     <string name="instant_description">Recibe avisos cifrados a través de Firebase de Google según tus ajustes móviles de Zulip. Comprueba la entrega en Dispositivos móviles.</string>
-    <string name="instant_unavailable">Los avisos instantáneos requieren una versión compatible de Zurill y los servicios de Google Play. Puedes usar las comprobaciones en segundo plano.</string>
+    <string name="instant_unavailable">Las notificaciones push de Firebase requieren una versión compatible de Zurill y los servicios de Google Play. Para recibir avisos antes sin Firebase, activa las comprobaciones en segundo plano e inicia los avisos directos más abajo.</string>
     <string name="instant_unsupported">Esta organización no admite avisos instantáneos.</string>
     <string name="instant_switch">Desactiva las comprobaciones en segundo plano para usar los avisos instantáneos.</string>
     <string name="instant_background">Desactiva los avisos instantáneos para usar las comprobaciones periódicas en segundo plano.</string>

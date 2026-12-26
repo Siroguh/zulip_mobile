@@ -19,18 +19,33 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
+/** A new event can arrive just after the periodic unread snapshot. Queue its check
+ * behind that snapshot's commit, without blocking other accounts or local writes. */
+internal class AlertChecks {
+    private class Pending(val mutex: Mutex = Mutex(), var users: Int = 0)
+    private val pending = mutableMapOf<UUID, Pending>()
+
+    suspend fun <T> run(slot: UUID, check: suspend () -> T): T {
+        val entry = synchronized(pending) { pending.getOrPut(slot) { Pending() }.also { it.users++ } }
+        try { return entry.mutex.withLock { check() } }
+        finally { synchronized(pending) { if (--entry.users == 0) pending.remove(slot) } }
+    }
+}
+
 internal class AndroidAlerts(private val context: Context) {
     private val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
     val channels = AlertChannels(context, manager)
     private val jobs = requireNotNull(context.getSystemService(JobScheduler::class.java))
     private val vault = AccountVault(context)
     private val device = DevicePreferences(context)
+    private val backgroundApi by lazy { Zulip() }
 
     companion object {
         const val ACTION = "chat.zurill.android.OPEN_ALERT"
         private const val JOB = 7341
         private const val MESSAGE = 1
         private const val SUMMARY = 2
+        private val checks = AlertChecks()
         internal val writes = Mutex()
         internal val changed = MutableSharedFlow<UUID>(extraBufferCapacity = AlertRecord.LIMIT)
     }
@@ -166,6 +181,7 @@ internal class AndroidAlerts(private val context: Context) {
                 if (LOCAL_WORKSPACES && demo) manager.cancel(AlertChannel.LOCAL_SAMPLE, MESSAGE) else clearMessages()
             }
             device.pauseAlerts(demo, paused)
+            if (!demo) DirectAlerts.pause(context, paused)
         }
     }
 
@@ -203,6 +219,12 @@ internal class AndroidAlerts(private val context: Context) {
     }
 
     suspend fun perform(slot: UUID, action: AlertAction): AlertSettings {
+        if (action == AlertAction.Check || action is AlertAction.Configure)
+            return checks.run(slot) { performAction(slot, action) }
+        return performAction(slot, action)
+    }
+
+    private suspend fun performAction(slot: UUID, action: AlertAction): AlertSettings {
         val entry = vault.load().singleOrNull { it.slot == slot } ?: throw ChatFailure(Problem.Credentials)
         if (action is AlertAction.Details) return writes.withLock {
             val push = vault.push(entry)
@@ -238,6 +260,7 @@ internal class AndroidAlerts(private val context: Context) {
     private suspend fun background(entry: StoredAccount, slot: UUID, action: AlertAction, details: AlertDetails): AlertSettings {
         if (action == AlertAction.Disable) return writes.withLock {
             vault.saveAlerts(entry, null)
+            DirectAlerts.removed(slot)
             clearMessages(slot)
             if (!vault.hasAlerts()) jobs.cancel(JOB)
             AlertSettings()
@@ -254,7 +277,7 @@ internal class AndroidAlerts(private val context: Context) {
         val requested = details.forDelivery(context.unlocked())
         val cursor = withContext(Dispatchers.IO) {
             val check = before.takeIf { action == AlertAction.Check }
-            Zulip().backgroundAlerts(entry.account, requireNotNull(entry.userId), check?.forCheck(since, System.currentTimeMillis()), scope,
+            backgroundApi.backgroundAlerts(entry.account, requireNotNull(entry.userId), check?.forCheck(since, System.currentTimeMillis()), scope,
                 resumedAt = if (check != null && check.resumedAt != since) since / 1000 else null,
                 details = requested)
         }
@@ -271,6 +294,7 @@ internal class AndroidAlerts(private val context: Context) {
                 else before.refresh(cursor, since, now)
             // A change during network I/O must never promote an older alert onto the lock screen.
             val approved = requested.forDelivery(context.unlocked(), vault.alertDetails(current))
+            currentCoroutineContext().ensureActive()
             schedule()
             // Once the token is durable, finish publishing even if Android stops the job.
             withContext(NonCancellable) {

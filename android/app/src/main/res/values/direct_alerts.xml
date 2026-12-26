@@ -1,0 +1,18 @@
+<resources>
+    <string name="direct_alert_title">Direct alerts</string>
+    <string name="direct_alert_description">Stay connected to Zulip for faster alerts using this account’s background check settings. Android shows a silent notification. This can use more battery and data.</string>
+    <string name="direct_alert_needs_checks">Turn on background checks for this account first.</string>
+    <string name="direct_alert_start">Start direct alerts</string>
+    <string name="direct_alert_stop">Stop direct alerts</string>
+    <string name="direct_alert_on">Direct alerts are on for this account.</string>
+    <string name="direct_alert_retrying">Reconnecting to Zulip… Alerts may be delayed.</string>
+    <string name="direct_alert_fallback">Periodic checks continue if the connection drops or you stop direct alerts.</string>
+    <string name="direct_alert_failed">Couldn’t start direct alerts. Periodic checks are still on.</string>
+    <string name="direct_alert_demo">Direct alerts are off in the demo. You can try the real Android battery setting below without starting a service or connecting to Zulip. Your choice applies to all Zurill accounts.</string>
+    <string name="direct_battery_title">Battery optimization</string>
+    <string name="direct_battery_hint">Optional: exempting Zurill can reduce delays while your phone is idle. This affects all accounts and may use more battery. Android can still stop direct alerts.</string>
+    <string name="direct_battery_request">Request a battery exception</string>
+    <string name="direct_battery_exempt">Zurill is already exempt from battery optimization. Android can still stop direct alerts.</string>
+    <string name="direct_battery_unchanged">Battery optimization is still on. Direct alerts don’t require an exception.</string>
+    <string name="direct_battery_unavailable">This battery setting is unavailable. Direct alerts don’t require an exception.</string>
+</resources>

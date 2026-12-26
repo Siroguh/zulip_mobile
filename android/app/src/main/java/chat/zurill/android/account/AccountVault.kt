@@ -91,6 +91,7 @@ internal class AccountVault(private val context: Context) {
         val copies = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("recent:$it") }
         val sizes = accounts.mapNotNull { it.slot }.map { intPreferencesKey("recent-size:$it") }
         val alerts = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("alerts:$it") }
+        val direct = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("direct:$it") }
         val details = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("alert-details:$it") }
         val push = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("push:$it") }
         val writers = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("writer:$it") }
@@ -104,6 +105,7 @@ internal class AccountVault(private val context: Context) {
             data.asMap().keys.filter { it.name.startsWith("recent:") && it !in copies }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("recent-size:") && it !in sizes }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("alerts:") && it !in alerts }.forEach { data.remove(it) }
+            data.asMap().keys.filter { it.name.startsWith("direct:") && it !in direct }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("alert-details:") && it !in details }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("push:") && it !in push }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("writer:") && it !in writers }.forEach { data.remove(it) }
@@ -303,6 +305,40 @@ internal class AccountVault(private val context: Context) {
 
     suspend fun hasAlerts() = context.session.data.first().asMap().keys.any { it.name.startsWith("alerts:") }
 
+    // Separate from the cursor: enabling or stopping the listener must never reset
+    // delivery history, and a periodic write must never restore a withdrawn opt-in.
+    private fun directBinding(entry: StoredAccount) =
+        "direct:${requireNotNull(entry.slot)}\n${entry.account.origin}\n${requireNotNull(entry.userId)}".toByteArray()
+
+    suspend fun enableDirect(entry: StoredAccount) = withContext(Dispatchers.IO) {
+        val bytes = seal(keyStore().getKey(ALIAS, null) as SecretKey, byteArrayOf(1), directBinding(entry))
+        context.session.edit {
+            check(it.contains(byteArrayPreferencesKey("alerts:${entry.slot}")))
+            it[byteArrayPreferencesKey("direct:${entry.slot}")] = bytes
+        }
+        Unit
+    }
+
+    suspend fun directAccounts(only: UUID? = null): List<StoredAccount> = withContext(Dispatchers.IO) {
+        val data = context.session.data.first()
+        if (data.asMap().keys.none { it.name.startsWith("direct:") }) return@withContext emptyList()
+        load().filter { entry ->
+            val slot = entry.slot ?: return@filter false
+            if (only != null && slot != only) return@filter false
+            val bytes = data[byteArrayPreferencesKey("direct:$slot")] ?: return@filter false
+            if (!data.contains(byteArrayPreferencesKey("alerts:$slot"))) return@filter false
+            try { unseal(bytes, directBinding(entry)).contentEquals(byteArrayOf(1)) }
+            catch (_: Exception) { false }
+        }
+    }
+
+    suspend fun disableDirect(slot: UUID?) {
+        context.session.edit { data ->
+            if (slot != null) data.remove(byteArrayPreferencesKey("direct:$slot"))
+            else data.asMap().keys.filter { it.name.startsWith("direct:") }.forEach { data.remove(it) }
+        }
+    }
+
     suspend fun hasPush() = context.session.data.first().asMap().keys.any { it.name.startsWith("push:") }
 
     // Independent of the push registration and periodic cursor, including while both are off.
@@ -361,7 +397,10 @@ internal class AccountVault(private val context: Context) {
         val bytes = record?.let { seal(keyStore().getKey(ALIAS, null) as SecretKey, it.encode(), alertBinding(entry)) }
         context.session.edit {
             check(it.contains(byteArrayPreferencesKey("drafts:${entry.slot}")))
-            if (bytes == null) it.remove(key) else it[key] = bytes
+            if (bytes == null) {
+                it.remove(key)
+                it.remove(byteArrayPreferencesKey("direct:${entry.slot}"))
+            } else it[key] = bytes
         }
         Unit
     }
