@@ -9,6 +9,7 @@ import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import org.junit.Assert.*
 import org.junit.Test
+import java.net.URLDecoder
 
 class BackgroundApiTest {
     private val channelScope = AlertScope(channels = true)
@@ -28,6 +29,11 @@ class BackgroundApiTest {
     }
     private fun MockWebServer.page(vararg rows: String) = reply("""{"result":"success","messages":[${rows.joinToString()}]}""")
 
+    private fun String.capabilities(): JsonObject {
+        val field = split('&').single { it.startsWith("client_capabilities=") }
+        return json.parseToJsonElement(URLDecoder.decode(field.substringAfter('='), Charsets.UTF_8)).jsonObject
+    }
+
     @Test fun `account totals use unmuted counts subtract hidden DMs and release every queue without reading messages`() = runBlocking {
         MockWebServer().use { server ->
             server.start()
@@ -40,6 +46,7 @@ class BackgroundApiTest {
             val fields = request.body!!.utf8()
             assertTrue("message" in fields && "update_message_flags" in fields && "muted_users" in fields)
             assertFalse("presence" in fields || "subscription" in fields)
+            assertFalse("client_capabilities" in fields)
             assertEquals("DELETE", server.takeRequest().method)
             server.queue(snapshot.replace("\"muted_users\": []", "\"muted_users\": [{\"id\":3}]").replace("false", "true"))
             assertEquals(UnreadTotal(3, true), api.unreadTotal(1))
@@ -277,6 +284,7 @@ class BackgroundApiTest {
             val form = server.takeRequest().body!!.utf8()
             assertTrue("user_topic" in form && "subscription" in form)
             assertFalse("alert_words" in form || "user_settings" in form)
+            assertEquals(JsonPrimitive(false), form.capabilities()["notification_settings_null"])
             assertEquals("DELETE", server.takeRequest().method)
             assertEquals("[110,112]", server.takeRequest().url.queryParameter("message_ids"))
             val request = server.takeRequest().url
@@ -364,7 +372,9 @@ class BackgroundApiTest {
             server.queue(channels); server.page(message(112))
             assertEquals(112L, api.backgroundAlerts(1, before).target?.message)
             server.takeRequest()
-            assertFalse(server.takeRequest().body!!.utf8().contains("subscription"))
+            val personal = server.takeRequest().body!!.utf8()
+            assertFalse("subscription" in personal)
+            assertEquals(json.parseToJsonElement("""{"empty_topic_name":true,"notification_settings_null":false}"""), personal.capabilities())
             server.takeRequest()
             assertEquals("[112]", server.takeRequest().url.queryParameter("message_ids"))
 
@@ -373,8 +383,10 @@ class BackgroundApiTest {
             assertEquals(AlertCursor(113, listOf(activity.copy(message = 111), direct, activity)), next)
             server.takeRequest()
             val form = server.takeRequest().body!!.utf8()
-            for (field in listOf("user_topic", "subscription", "user_settings", "notification_settings_null"))
+            for (field in listOf("user_topic", "subscription", "user_settings"))
                 assertTrue(field in form)
+            assertEquals(json.parseToJsonElement("""{"empty_topic_name":true,"user_settings_object":true,"notification_settings_null":true}"""),
+                form.capabilities())
             assertEquals("DELETE", server.takeRequest().method)
             assertEquals("[110,111,112,113]", server.takeRequest().url.queryParameter("message_ids"))
 

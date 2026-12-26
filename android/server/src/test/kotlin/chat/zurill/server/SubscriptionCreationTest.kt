@@ -67,7 +67,7 @@ class SubscriptionCreationTest {
             server.reply(fixture("subscription-creation-early-verified"))
             val joined = client.createViaSubscription(privateChannel, choices) {}
             assertEquals(Channel(91, "Reports", true), joined?.channel)
-            assertFalse("archived_channels" in server.checkReads())
+            assertFalse("client_capabilities" in server.checkReads())
             assertEquals("""subscriptions=[{"name":"Reports","description":"A & B"}]&invite_only=true&history_public_to_subscribers=false""",
                 server.checkWrite())
         }
@@ -83,7 +83,8 @@ class SubscriptionCreationTest {
             assertFalse(choices.valid(web.copy(defaultPush = true)))
             assertFalse(choices.valid(web.copy(permissions = mapOf(ChannelRule.Post to GroupPermission(setOf(1), emptySet())))))
             assertFalse(choices.valid(web.copy(subscribers = InitialSubscribers(others = listOf(ChannelSubscriber(Person(2, "Sam"), UserRole.Member))))))
-            assertFalse("\"subscription\"" in server.checkReads())
+            val options = server.checkReads()
+            assertFalse("\"subscription\"" in options || "client_capabilities" in options)
             server.snapshot(queue)
             server.reply(fixture("subscription-created"))
             server.reply(fixture("subscription-creation-verified"))
@@ -93,7 +94,8 @@ class SubscriptionCreationTest {
             assertEquals("#5599cc", joined?.options?.color)
             assertEquals(TopicPolicy.GeneralOnly, joined?.topics)
             val fields = server.checkReads()
-            assertTrue("\"subscription\"" in fields && "\"archived_channels\":true" in fields)
+            assertTrue("\"subscription\"" in fields)
+            assertTrue("""client_capabilities={"archived_channels":true,"notification_settings_null":false}""" in fields.split('&'))
             assertEquals("""subscriptions=[{"name":"Reports","description":"A & B"}]&invite_only=false&announce=true&is_web_public=true&is_default_stream=true&folder_id=5&topics_policy="empty_topic_only"&message_retention_days=7""",
                 server.checkWrite())
             val defaults = server.takeRequest()

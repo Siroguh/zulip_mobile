@@ -3409,7 +3409,7 @@ class ZulipTest {
             assertTrue(subscription.options.pinned && subscription.options.muted)
             assertEquals(false, subscription.recentlyActive)
             assertEquals(design.channel, subscription.channel)
-            assertTrue("notification_settings_null" in server.takeRequest().body!!.utf8())
+            assertTrue(""""notification_settings_null":true""" in java.net.URLDecoder.decode(server.takeRequest().body!!.utf8(), "UTF-8"))
             server.takeRequest() // queue cleanup
             val defaults = mapOf(ChannelAlert.Push to false, ChannelAlert.Sound to true, ChannelAlert.Email to false,
                 ChannelAlert.Desktop to false, ChannelAlert.Wildcard to true)

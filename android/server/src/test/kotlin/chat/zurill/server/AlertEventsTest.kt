@@ -60,7 +60,8 @@ class AlertEventsTest {
             assertNotNull(registration.headers["Authorization"])
             val fields = URLDecoder.decode(registration.body!!.utf8(), "UTF-8").split('&').toSet()
             assertEquals(setOf("""event_types=["message","update_message_flags","delete_message"]""",
-                "fetch_event_types=[]", "include_subscribers=false", """client_capabilities={"bulk_message_deletion":true}"""), fields)
+                "fetch_event_types=[]", "include_subscribers=false",
+                """client_capabilities={"bulk_message_deletion":true,"notification_settings_null":false}"""), fields)
             for (cursor in listOf("-1", "1", "7", "8", "9", "12")) server.assertPoll(cursor)
             val cleanup = server.takeRequest()
             assertEquals("DELETE", cleanup.method)

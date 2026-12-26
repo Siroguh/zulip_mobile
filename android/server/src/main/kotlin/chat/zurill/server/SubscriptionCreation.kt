@@ -73,7 +73,9 @@ private suspend fun Api.creationSnapshot(me: Long, level: Int, requested: String
         put("event_types", "[]")
         put("fetch_event_types", json.encodeToString(types))
         put("include_subscribers", "false")
-        if (requested != null && level >= 315) put("client_capabilities", """{"archived_channels":true}""")
+        if (requested != null && level >= 315) {
+            put("client_capabilities", clientCapabilities("archived_channels", notificationSettingsNull = false))
+        }
     })
     val queue = data.string("queue_id")?.takeIf { it.isNotBlank() } ?: invalid()
     try {

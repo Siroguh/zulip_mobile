@@ -339,12 +339,20 @@ internal fun JsonArray.directHistory(me: Long) = Change.DirectHistory(mapNotNull
     DirectEntry(latest, others)
 })
 
+// Zulip requires this boolean whenever client_capabilities is supplied, even for queues without subscriptions.
+internal fun clientCapabilities(vararg enabled: String, notificationSettingsNull: Boolean) = json.encodeToString(buildMap {
+    for (name in enabled) put(name, true)
+    put("notification_settings_null", notificationSettingsNull)
+})
+
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
     "event_types" to json.encodeToString(interests.keys.toList() + callEvents + listOf("realm", "realm_bot", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words", "url_embed_data")),
     "fetch_event_types" to json.encodeToString(listOf("message", "update_message_flags", "starred_messages", "recent_private_conversations", "realm", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders", "reminders")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
-    "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true,"individual_emoji_changes":true,"linkifier_url_template":true,"notification_settings_null":true}""",
+    "client_capabilities" to clientCapabilities("empty_topic_name", "bulk_message_deletion", "stream_typing_notifications",
+        "user_settings_object", "simplified_presence_events", "individual_emoji_changes", "linkifier_url_template",
+        notificationSettingsNull = true),
     "apply_markdown" to "true",
 ))
 
@@ -428,7 +436,7 @@ internal suspend fun Api.alertAccess(target: AlertTarget, reply: Boolean): Alert
     val types = if (reply && target.participants == null) """["realm","muted_users","subscription"]"""
         else """["realm","muted_users"]"""
     val data = post("register", mapOf("event_types" to types, "fetch_event_types" to types, "include_subscribers" to "false",
-        "client_capabilities" to """{"empty_topic_name":true,"notification_settings_null":true}"""))
+        "client_capabilities" to clientCapabilities("empty_topic_name", notificationSettingsNull = true)))
     val queue = data.string("queue_id")?.takeIf { it.isNotBlank() } ?: throw ChatFailure(Problem.Server)
     try {
         data.requireApplied()

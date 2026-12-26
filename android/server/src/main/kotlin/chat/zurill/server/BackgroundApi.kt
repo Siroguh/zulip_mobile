@@ -110,8 +110,8 @@ internal suspend fun Api.backgroundAlerts(me: Long, before: AlertCursor?, scope:
         scope.words -> """["message","update_message_flags","muted_users","user_topic","subscription"]"""
         else -> types
     }
-    val capabilities = if (scope.channels) """{"empty_topic_name":true,"user_settings_object":true,"notification_settings_null":true}"""
-        else """{"empty_topic_name":true}"""
+    val capabilities = if (scope.channels) clientCapabilities("empty_topic_name", "user_settings_object", notificationSettingsNull = true)
+        else clientCapabilities("empty_topic_name", notificationSettingsNull = false)
     val data = post("register", mapOf("event_types" to types, "fetch_event_types" to fetch,
         "include_subscribers" to "false", "client_capabilities" to capabilities))
     val queue = data.string("queue_id")?.takeIf { it.isNotBlank() } ?: invalid()

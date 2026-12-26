@@ -46,7 +46,9 @@ class AlertActionTest {
             store.run(id, topic, reply) { claims++; assertEquals(6, server.requestCount) }
             assertEquals(1, claims); assertEquals(7, server.requestCount)
             assertEquals("/api/v1/users/me", server.takeRequest().url.encodedPath)
-            assertTrue("subscription" in server.request("register"))
+            val registration = server.request("register")
+            assertTrue("subscription" in registration)
+            assertTrue("""client_capabilities={"empty_topic_name":true,"notification_settings_null":true}""" in registration.split('&'))
             assertEquals("DELETE", server.takeRequest().method)
             val lookup = server.takeRequest().url
             assertEquals("[111]", lookup.queryParameter("message_ids"))

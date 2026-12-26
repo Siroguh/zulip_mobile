@@ -27,7 +27,7 @@ internal suspend fun Api.listenForAlerts(onRecovered: (() -> Unit)?, changed: su
         "event_types" to """["message","update_message_flags","delete_message"]""",
         "fetch_event_types" to "[]",
         "include_subscribers" to "false",
-        "client_capabilities" to """{"bulk_message_deletion":true}""",
+        "client_capabilities" to clientCapabilities("bulk_message_deletion", notificationSettingsNull = false),
     ))
     val queue = (registration["queue_id"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }
         ?.content ?: throw ChatFailure(Problem.Server)
