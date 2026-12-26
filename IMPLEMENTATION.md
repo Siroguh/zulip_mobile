@@ -2,6 +2,10 @@
 
 ## High priority
 
+- [x] Include the required notification_settings_null boolean whenever Android supplies Zulip client capabilities.
+- [x] Document the Zulip 13.5 registration fix and prepare Android 0.1.21 release notes.
+- [x] Reproduce the 0.1.20 registration rejection and verify direct alerts after updating with strict Zulip 13.5 validation on the Pixel 8 Android 15 emulator.
+- [-] Verify the upgrade from Android 0.1.20 and publish and verify the signed private 0.1.21 APK and checksum.
 - [x] Keep channel and topic pins independent for each view and account with encrypted local storage.
 - [x] Open and manage pinned shortcuts from any workspace view, including conversations and searches.
 - [x] Give Local drafts, Scheduled messages and Reminders independent shortcuts in their list dialogs.

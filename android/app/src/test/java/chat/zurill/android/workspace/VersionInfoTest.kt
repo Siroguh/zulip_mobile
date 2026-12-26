@@ -17,11 +17,15 @@ class VersionInfoTest {
         val after = zurillReleases("0.1.8")
         assertEquals(planned.copy(heading = R.string.zurill_installed), after.first())
         assertEquals(before.first().copy(heading = R.string.zurill_version), after.single { it.version == "0.1.7" })
-        val latest = zurillReleases("0.1.20")
-        assertEquals((20 downTo 7).map { "0.1.$it" }, latest.map { it.version })
+        val previous = zurillReleases("0.1.20")
+        val latest = zurillReleases("0.1.21")
+        assertEquals((21 downTo 7).map { "0.1.$it" }, latest.map { it.version })
+        assertEquals(latest.first().copy(heading = R.string.zurill_planned), previous[1])
+        assertEquals(latest[1].copy(heading = R.string.zurill_installed), previous.first())
         val changes = latest.associate { it.version to it.changes }
+        assertEquals(listOf(R.string.release_0121_alerts, R.string.release_0121_channels), latest.first().changes)
         assertEquals(listOf(R.string.release_0120_reconnect, R.string.release_0120_checks, R.string.release_0120_retry,
-            R.string.release_0120_view_pins), latest.first().changes)
+            R.string.release_0120_view_pins), changes["0.1.20"])
         assertEquals(listOf(R.string.release_0119_direct, R.string.release_0119_stop, R.string.release_0119_battery), changes["0.1.19"])
         assertEquals(listOf(R.string.release_0118_zurill, R.string.release_0118_legal, R.string.release_0118_services), changes["0.1.18"])
         assertEquals(listOf(R.string.release_0117_diagrams, R.string.release_0117_tables), changes["0.1.17"])

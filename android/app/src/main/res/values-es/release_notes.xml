@@ -6,6 +6,9 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Notas de la versión</string>
 
+    <string name="release_0121_alerts">Se ha corregido un problema en Zulip 13.5 que podía impedir la conexión de los avisos directos. Las comprobaciones en segundo plano también podían fallar si «Incluir temas seguidos y canales» estaba desactivado.</string>
+    <string name="release_0121_channels">En servidores más antiguos, Zurill vuelve a comprobar si algún canal archivado ya tiene el nombre que has elegido para un canal nuevo.</string>
+
     <string name="release_0120_reconnect">Tras un corte breve, los avisos directos pueden reanudarse donde se interrumpieron. No hace falta cambiar los ajustes de batería.</string>
     <string name="release_0120_checks">Si falla una comprobación de mensajes, Zurill la reintenta sin desconectarse. Las comprobaciones automáticas pueden continuar con una frecuencia limitada mientras Zurill intenta reconectarse.</string>
     <string name="release_0120_retry">En «Avisos en este teléfono», consulta si ha fallado la conexión o la comprobación de mensajes y pulsa «Reintentar ahora». Si Zulip limita las solicitudes, Zurill muestra un aviso en lugar del botón y lo reintenta automáticamente.</string>

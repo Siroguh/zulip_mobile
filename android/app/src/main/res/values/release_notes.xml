@@ -6,6 +6,9 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Release notes</string>
 
+    <string name="release_0121_alerts">Fixed a problem on Zulip 13.5 that could keep direct alerts from connecting. Background checks could also fail when “Include followed topics and channels” was off.</string>
+    <string name="release_0121_channels">On older servers, Zurill can again check whether an archived channel already uses the name you chose for a new channel.</string>
+
     <string name="release_0120_reconnect">After a brief interruption, direct alerts can pick up where they left off. You don’t need to change your battery settings.</string>
     <string name="release_0120_checks">If a message check fails, Zurill retries it without disconnecting. Automatic checks can continue at a limited rate while Zurill reconnects.</string>
     <string name="release_0120_retry">In “Alerts on this phone”, see whether the connection or a message check failed and tap “Retry now”. If Zulip is limiting requests, Zurill shows a notice in place of the button and retries automatically.</string>
