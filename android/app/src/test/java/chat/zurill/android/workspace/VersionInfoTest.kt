@@ -20,7 +20,7 @@ class VersionInfoTest {
         val latest = zurillReleases("0.1.18")
         assertEquals((18 downTo 7).map { "0.1.$it" }, latest.map { it.version })
         val changes = latest.associate { it.version to it.changes }
-        assertEquals(listOf(R.string.release_0118_zurill), latest.first().changes)
+        assertEquals(listOf(R.string.release_0118_zurill, R.string.release_0118_legal, R.string.release_0118_services), latest.first().changes)
         assertEquals(listOf(R.string.release_0117_diagrams, R.string.release_0117_tables), changes["0.1.17"])
         assertEquals(listOf(R.string.release_0116_clear), changes["0.1.16"])
         assertEquals(listOf(R.string.release_0115_lock_screen), changes["0.1.15"])

@@ -23,7 +23,7 @@ internal data class ZurillRelease(val version: String, val changes: List<Int>, @
 
 // Newest first, including notes prepared before a version bump.
 private val releases = listOf(
-    ZurillRelease("0.1.18", listOf(R.string.release_0118_zurill)),
+    ZurillRelease("0.1.18", listOf(R.string.release_0118_zurill, R.string.release_0118_legal, R.string.release_0118_services)),
     ZurillRelease("0.1.17", listOf(R.string.release_0117_diagrams, R.string.release_0117_tables)),
     ZurillRelease("0.1.16", listOf(R.string.release_0116_clear)),
     ZurillRelease("0.1.15", listOf(R.string.release_0115_lock_screen)),
@@ -71,6 +71,7 @@ internal fun VersionInfo(rules: AccountRules, demo: Boolean) {
             Text(stringResource(R.string.zulip_version, version), style = type.bodyMedium)
         }
         TextButton({ notes = true }, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.release_notes)) }
+        LegalLink()
     }
     if (notes) ReleaseNotesDialog(installed) { notes = false }
 }

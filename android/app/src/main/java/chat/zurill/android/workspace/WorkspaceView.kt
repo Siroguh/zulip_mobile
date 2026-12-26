@@ -16,6 +16,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -155,7 +156,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     }
     var account by remember(screen) { mutableStateOf(screen is Screen.Home && state.topicBrowser != null) }
     var help by remember(screen, state.linkedDialog) { mutableStateOf(false) }
-    var about by remember(screen, state.linkedDialog) { mutableStateOf(false) }
+    var about by rememberSaveable(screen, state.linkedDialog) { mutableStateOf(false) }
     val dismissGuide = rememberGuidePrompt(session.demo)
     var guide by remember(screen) { mutableStateOf(false) }
     fun openGuide() {

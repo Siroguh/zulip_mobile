@@ -29,15 +29,25 @@ The [KaTeX 0.19.1 npm distribution](https://registry.npmjs.org/katex/-/katex-0.1
 
 ### Android releases
 
+The proposed license covers a one-time purchase. This client has no checkout, subscription renewal or billing backend. A commercial seller must disclose the total price, taxes, supported devices, service dependencies, update and support terms, remedies and withdrawal rights before the order. The order and receipt must reflect the actual storefront. For immediate digital delivery in the EU, arrange any required separate express consent, acknowledgment and confirmation on a durable medium at checkout. Opening the app leaves withdrawal rights intact. For sales in Spain, review [consumer rules](https://www.boe.es/buscar/act.php?id=BOE-A-2007-20555#a103), the online withdrawal function under Article 106 bis from 25 January 2027, and [seller disclosures](https://www.boe.es/buscar/act.php?id=BOE-A-2002-13758#a10).
+
+Before distribution, reconcile the app’s privacy text with the seller’s actual order, support and retention practices, contracts, hosting and international transfers. Publish the approved policy on a public HTTPS page and verify it against the packaged copy. For Play, review the [user data rules](https://support.google.com/googleplay/android-developer/answer/10144311) and [Data safety form](https://support.google.com/googleplay/android-developer/answer/10787469) for this exact binary and every SDK. Include server sign-in, user content and files, optional OpenCode processing, notification previews, user-directed external links and the seller’s own operations. The seller must separately authorize distribution and retain the evidence of rights, approvals and signing custody.
+
 Open [Tags](https://tangled.org/) while signed in to Tangled. Download the APK and its `.sha256` file for the selected version. Run `sha256sum --check <filename>.apk.sha256` using the downloaded filename. Releases through 0.1.17 use a different application ID. Install Zurill separately and sign in again.
 
-For each release, increase `versionCode` and set `versionName` in `app/build.gradle.kts`. Before tagging, run `scripts/release.sh v0.1.1` locally with the matching version, JDK 17, the SDK and `jq`. This runs tests and lint, builds both variants and validates the unsigned APK in `app/build/outputs/apk/release/`.
+For each release, increase `versionCode` and set `versionName` in `app/build.gradle.kts`. Before tagging, run `scripts/release.sh v0.1.18` locally with the matching version, JDK 17, the SDK and `jq`. This runs tests and lint, builds both variants and validates the unsigned APK in `app/build/outputs/apk/release/`.
 
 Push a branch such as `release/v0.1.1` to build on Tangled before tagging. Both release branches and `v` tags use `--apk-only` to fit the hosted runner’s time limit. This builds only the release variant, skips tests and lint, verifies the package, variant, version and size, and prints the unsigned APK’s SHA-256. Both build paths check the archive, DEX files, resource table and manifest for development content with `scripts/CheckRelease.java`. Keep the R8 mapping for the published APK locally to interpret crash traces. Signing and publication are separate so CI never needs the signing key.
+
+### Publisher details
+
+Debug builds and releases without publisher details carry an evaluation notice in all eight documents. For an unsigned commercial candidate, set `ZURILL_PUBLISHER` to an absolute path outside the repository and run `scripts/release.sh v0.1.18 -PzurillPublisher="$ZURILL_PUBLISHER"`. Use UTF-8, one literal `key=value` per line. Supply `seller`, `rightsHolder`, `country`, `address`, `registration` (applicable public tax and registration information), `supportEmail`, `privacyEmail` and `privacyUrl` (public HTTPS, without credentials or a query string). All eight values are **public inside the APK**. Keep signing details and private records separate. `scripts/CheckPublisher.java` checks the complete English and Spanish documents against the publisher file before signing. It cannot verify identities, approvals or the contents of the public website.
 
 Sign the unsigned APK with Build Tools `apksigner sign` using the local keystore. Verify the signed package with `apksigner verify --print-certs` and test a fresh installation on a device. Generate the checksum from the signed file with `sha256sum "Zurill-$version.apk" > "Zurill-$version.apk.sha256"`, where `version` is the version number without the `v` prefix. Attach both files under **Tags → version → Artifacts**. Each file must fit within 50 MiB.
 
 ## First run
+
+Open **Terms & privacy** under the logo before connecting, or go to **Account → About Zurill and Zulip**. The app reads the documents offline. **Licenses and notices → Components** lists the resolved libraries. Open an entry to select text or **Copy all**. **Source code** saves either MPL archive to a destination you choose. Back returns to the previous list. The reader also supports Escape, Home, End and Page Up/Down.
 
 Enter the HTTPS address of your organization and tap **Continue**. Choose one of the sign-in methods offered by your organization. Password sign-in accepts an email address, or a username with LDAP. **Use an API key** accepts your account email and personal API key. Use Back to change the address. Zurill uses the `channel` send type introduced in Zulip 9.0.
 
@@ -1040,6 +1050,16 @@ If you change the composer while sending, Zurill keeps both messages until the r
 Zurill sends a unique `Idempotency-Key` and reuses it on an unchanged manual retry after an interrupted request, server failure, pending result, authentication failure or rate limit. Zulip feature level 529+ caches results for at least 24 hours; older servers ignore this protection. For uncertain deliveries outside that guarantee, Zurill asks before retrying. Changing text or destination starts a new request.
 
 ## Design sources
+
+### Corresponding source
+
+Both variants generate **Components** from the release runtime classpath. `./gradlew --offline :app:debugLicenseAssets :app:releaseLicenseAssets` checks module IDs and archive hashes against `gradle/third-party.tsv`, extracts nested JAR and Google SDK notices and maps them to their dependencies. For a dependency change, inspect the reported additions and removals, check the exact artifacts, inherited POM licenses, upstream attribution and source obligations, then update the tab-separated coordinate, SHA-256 and license. A matching checksum establishes which file was reviewed; it cannot establish distribution rights.
+
+`scripts/CheckRelease.java` also checks vendored inputs against `gradle/bundled.sha256`, compares packaged assets with their source files and checks every component’s notice references. After reviewing changed assets and their licenses, run `java scripts/CheckRelease.java --list-bundled > gradle/bundled.sha256.new` from `android/`. Inspect `diff -u gradle/bundled.sha256 gradle/bundled.sha256.new` before replacing the lock. The Google SDK’s Kotlin notice contains replacement characters in the upstream text; the generator preserves the supplied bytes.
+
+The two ZIPs in `app/src/main/assets/sources/` are available in the offline reader. `LazySodium-5.2.0.zip` is the [unaltered Maven sources JAR](https://repo.maven.apache.org/maven2/com/goterl/lazysodium-android/5.2.0/lazysodium-android-5.2.0-sources.jar) (SHA-256 `710dfd80260b41d44bb2197fe9639837ae98b7fa6c0b99ae09c19b2bc0bf65b8`), including both the Java and Android bindings. `PublicSuffixList-5.5.1.zip` contains [OkHttp’s source data and notice](https://github.com/square/okhttp/tree/be5151ac3b63d3db405b9dbb62632c36cc6a657e/okhttp/src/jvmTest/resources/okhttp3/internal/publicsuffix). The SHA-256 of `public_suffix_list.dat` is `986879fc41f0a5cc65f5e7d88fa68f6f0d9c366bb620418b8b8045f61a134077`. When changing either dependency, refresh the matching source, licenses, filenames, checks and both languages together. Preserve previous source distributions with their binaries.
+
+### Interface assets
 
 The palette, type ramp, controls, rounded Material Symbols and OpenMono follow
 [OpenCode Mobile at 4336aa0](https://github.com/anomalyco/opencode-mobile/tree/4336aa02e4174c05d1c0fdbc519bc9d23b1c8f4e/android/core/src/main).

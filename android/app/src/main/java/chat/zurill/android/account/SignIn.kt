@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import chat.zurill.android.R
 import chat.zurill.android.openBrowser
 import chat.zurill.android.ui.*
+import chat.zurill.android.workspace.LegalLink
 import chat.zurill.core.Problem
 import chat.zurill.core.SpectatorClient
 import chat.zurill.server.AccountPage
@@ -111,7 +112,14 @@ fun SignIn(session: Session, model: SessionModel) {
             val scroll = key(server) { rememberScrollState() }
             Column(Modifier.weight(1f, fill = !roomy).fillMaxWidth().verticalScroll(scroll)
                 .padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) content@{
-                Icon(painterResource(R.drawable.zurill_wordmark), stringResource(R.string.app_name))
+                Column {
+                    Icon(painterResource(R.drawable.zurill_wordmark), stringResource(R.string.app_name))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(stringResource(R.string.legal_independent), Modifier.align(Alignment.CenterVertically),
+                            style = type.bodySmall, color = palette.onSurfaceVariant)
+                        LegalLink { focus.clearFocus(); reveal = false }
+                    }
+                }
                 val incoming by model.incoming.collectAsStateWithLifecycle()
                 incoming?.takeIf { it.text != null || it.conversation != null }?.let { share ->
                     val link = share.conversation.takeIf { share.viewing }

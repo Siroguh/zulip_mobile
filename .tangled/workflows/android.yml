@@ -10,5 +10,7 @@ dependencies:
   - jdk17
 
 steps:
+  - name: Verify the offline publisher disclosures with synthetic data
+    command: bash android/scripts/test-publisher.sh
   - name: Test workspace and Zulip protocol
     command: android/gradlew -p android --configure-on-demand --no-daemon :core:test :server:test

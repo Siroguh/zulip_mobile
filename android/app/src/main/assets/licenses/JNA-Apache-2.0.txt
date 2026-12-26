@@ -1,0 +1,53 @@
+Java Native Access 5.18.1 (net.java.dev.jna:jna:5.18.1)
+https://github.com/java-native-access/jna/tree/5.18.1
+
+Zurill elects the Apache License, Version 2.0 for JNA. The full license
+is in Material-Symbols-Apache-2.0.txt. The native dispatch library also
+includes libffi, whose license is in JNA-libffi-MIT.txt.
+
+Copyright notices from the JNA Java and native sources:
+
+Copyright (c) 1998 Sun Microsystems, Inc. All Rights Reserved.
+Copyright (c) 2007 Timothy Wall, All Rights Reserved
+Copyright (c) 2007 Wayne Meissner, All Rights Reserved
+Copyright (c) 2007-2008 Timothy Wall, All Rights Reserved
+Copyright (c) 2007-2012 Timothy Wall, All Rights Reserved
+Copyright (c) 2007-2013 Timothy Wall, All Rights Reserved
+Copyright (c) 2007-2015 Timothy Wall, All Rights Reserved
+Copyright (c) 2009 Timothy Wall, All Rights Reserved
+Copyright (c) 2011 Timothy Wall, All Rights Reserved
+Copyright (c) 2012 Timothy Wall, All Rights Reserved
+Copyright (c) 2017 Matthias Bläsing, All Rights Reserved
+Copyright (c) 2018 Matthias Bläsing
+Copyright (c) 2019 Matthias Bläsing, All Rights Reserved
+Copyright (c) 2021, Matthias Bläsing, All Rights Reserved
+Copyright (c) 2022 Carlos Ballesteros, All Rights Reserved
+
+JNA's licensing notice:
+
+SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
+
+Java Native Access (JNA) is licensed under the LGPL, version 2.1
+or later, or (from version 4.0 onward) the Apache License,
+version 2.0.
+
+You can freely decide which license you want to apply to the project.
+
+You may obtain a copy of the LGPL License at:
+
+http://www.gnu.org/licenses/licenses.html
+
+A copy is also included in the downloadable source code package
+containing JNA, in file "LGPL2.1", under the same directory
+as this file.
+
+You may obtain a copy of the Apache License at:
+
+http://www.apache.org/licenses/
+
+A copy is also included in the downloadable source code package
+containing JNA, in file "AL2.0", under the same directory
+as this file.
+
+Commercial support may be available, please e-mail
+twall[at]users[dot]sf[dot]net.

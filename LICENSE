@@ -1,0 +1,19 @@
+Zurill — proprietary software
+
+Copyright © 2026 the respective rights holders. All rights reserved.
+
+Access to this repository does not grant permission to copy, modify,
+distribute, sublicense or sell the original Zurill software or brand assets
+except as authorized in writing by their rights holders or permitted by
+applicable law. A licensed copy of the application is subject to the terms
+provided with that copy and the applicable order.
+
+Third-party code, data, fonts, graphics and other materials remain under
+their respective licenses. This notice does not alter those terms or limit
+rights granted under them, including the right to obtain, modify and
+redistribute covered source code. See android/app/src/main/assets/licenses,
+android/app/src/main/assets/sources and the notices generated for the
+Android app. The iOS client includes a separate SwiftSoup notice.
+
+Zulip, OpenCode and other third-party names and marks belong to their
+respective owners. References identify compatible products and services.

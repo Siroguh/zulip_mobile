@@ -2,6 +2,21 @@
 
 ## High priority
 
+- [x] Ship offline English and Spanish license terms, privacy information and service disclosures before sign-in and in About.
+- [x] Bundle reviewed third-party notices and copies of the MPL-covered source distributions for offline export.
+- [x] Audit resolved Android dependencies and reject unreviewed changes and missing notices in release builds.
+- [x] Keep unapproved Firebase projects and third-party GIF searches out of the commercial client.
+- [-] Protect signing material and verify production APK signatures, identity and contents before distribution.
+- [x] Prepare one-time purchase terms and keep public seller configuration outside the repository.
+- [ ] Confirm the seller, rights holder, jurisdictions, storefront and public contact details.
+- [ ] Document ownership of contributions, employment rights, assignments and AI provider terms with the rights holder.
+- [ ] Clear the name and lynx design for the intended markets and authorize trademark filings and domain registrations.
+- [ ] Confirm commercial use of Zulip Cloud and separately obtain authorization before enabling hosted push delivery.
+- [ ] Obtain provider approval and verify attribution and storage rules before enabling any external GIF search.
+- [ ] Review the final license, sales and refund terms, privacy disclosures, data roles and third-party provenance with counsel.
+- [ ] Establish production signing custody and secure backups with the publisher.
+- [ ] Complete seller verification, tax and payment setup, store data declarations and public privacy policy before sale.
+- [ ] Verify a production-signed fresh install and any approved push delivery on a physical Android device.
 - [x] Rename the app to Zurill with a new Android application ID and no migration from previous installations.
 - [x] Use the lynx symbol and custom lowercase Zurill lettering for the app icons, sign-in screen and notifications.
 - [x] Compare complete native Mermaid alternatives on Android independently of Zurill, including first paint, scrolling, zoom and exports.

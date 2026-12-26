@@ -1,0 +1,43 @@
+KaTeX fonts
+
+The WOFF2 fonts in KaTeX 0.19.1 carry the following notices. The full
+SIL Open Font License, Version 1.1 is reproduced in Inter-OFL.txt.
+The JavaScript and CSS are covered by KaTeX-MIT.txt.
+
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
+with Reserved Font Names:
+
+KaTeX_AMS
+KaTeX_Caligraphic
+KaTeX_Fraktur
+KaTeX_Main
+KaTeX_Math
+KaTeX_SansSerif
+KaTeX_Script
+KaTeX_Size1
+KaTeX_Size2
+KaTeX_Size3
+KaTeX_Size4
+KaTeX_Typewriter
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license available with a FAQ at:
+http://scripts.sil.org/OFL
+
+Inter
+
+The bundled inter.ttf includes this notice in its font metadata:
+Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+
+The license supplied by Google Fonts is in Inter-OFL.txt.
+
+Space Grotesk
+
+The custom lettering in the Zurill logo is based on Space Grotesk. The
+logo uses outlines. The Space Grotesk font itself is not bundled.
+
+Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
+
+Space Grotesk is licensed under the SIL Open Font License, Version 1.1
+(see Inter-OFL.txt).

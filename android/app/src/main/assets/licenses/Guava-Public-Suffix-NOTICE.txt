@@ -1,0 +1,15 @@
+Public suffix patterns in Guava 33.3.1-android
+
+Guava includes its own generated public suffix tables. The Java sources
+are available under the Apache License, Version 2.0 (see
+Material-Symbols-Apache-2.0.txt):
+https://github.com/google/guava/tree/v33.3.1/android/guava/src/com/google/thirdparty/publicsuffix
+
+Copyright (C) 2008 The Guava Authors
+Copyright (C) 2013 The Guava Authors
+
+Guava's InternetDomainName refers to the Public Suffix List at
+https://publicsuffix.org/. The list is licensed under the Mozilla Public
+License, version 2.0 (see MPL-2.0.txt). The generated table source for
+this Guava version is in PublicSuffixPatterns.java:
+https://github.com/google/guava/blob/v33.3.1/android/guava/src/com/google/thirdparty/publicsuffix/PublicSuffixPatterns.java

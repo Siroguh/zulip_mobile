@@ -1,0 +1,25 @@
+Independent client
+
+Zurill is an independent client for Zulip. References to Zulip, Android, OpenCode and other products identify compatible software or services. Their names, logos and trademarks belong to their respective owners. Compatibility, links and license notices do not imply affiliation, sponsorship, certification or endorsement by any of them.
+
+Your organization and its providers
+
+You choose a Zulip server, whether hosted by your organization or by a provider such as Zulip Cloud. The organization controls access, history, integrations and available features. Its rules and the terms and privacy policies of the services you use apply. The price of Zurill does not cover third-party fees, plans or credits.
+
+Registration, password recovery and single sign-on can take you to your organization’s website or an identity provider. Check the address before continuing. Zulip help pages and feedback email go to Zulip. For Zurill support or purchase issues, use the app seller’s contact details.
+
+Links, calls and media
+
+Your browser handles external sites, even when a page opens in a tab inside Zurill. Opening a code playground can share the entire code block in the URL. Creating a call link may contact the meeting provider before you post the link. Joining a call is subject to that provider’s terms and permissions.
+
+Zurill can automatically fetch previews of uploads from your organization or its file storage. For supported external GIF links, you choose whether to load the GIF. Zurill uses the organization’s image proxy when provided. For a direct download, Zurill identifies the provider before you tap. The provider receives your IP address and the requested URL. The request carries no Zulip credentials. Live accounts do not search GIF providers’ catalogs.
+
+AI and connected tools
+
+When you confirm a topic summary, Zurill asks your Zulip server. The server selects the messages and AI provider. The request may use credits. Closing the summary may leave processing underway.
+
+Write with OpenCode is a separate, optional connection to a server you pair. Check who operates it and which models, tools and external services it uses. Instructions and files can trigger actions without further approval. Session rules limit direct file edits to the working folder, but other tools can use the permissions of the processes running them. The server operator must isolate the workspace and limit access to files, secrets and networks. Zurill cannot verify that isolation. Review generated text and files before opening, uploading or sharing them.
+
+Alerts
+
+The release app uses optional periodic checks with your Zulip server. It does not use Firebase Cloud Messaging. Only configured developer builds can use Firebase Cloud Messaging through Google Play services after you opt in to instant alerts. Delivery then involves Google and Zulip’s push infrastructure, including device registration and routing identifiers.

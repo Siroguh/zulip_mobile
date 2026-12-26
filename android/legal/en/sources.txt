@@ -1,0 +1,28 @@
+Save the source files offline
+
+Use the save buttons in this reader to copy either ZIP archive to a location you choose. Both archives come with the app at no extra charge. You can also open the Zurill APK as a ZIP and extract them from assets/sources/. The web addresses below identify the upstream sources. You do not need to visit them to get the files.
+
+LazySodium-5.2.0.zip
+
+This is the original Maven sources JAR for com.goterl:lazysodium-android:5.2.0, with a .zip extension. It includes the source files from the LazySodium Java 5.2.0 submodule. Zurill has not modified these source files. The native libsodium library has a separate ISC license.
+
+https://repo.maven.apache.org/maven2/com/goterl/lazysodium-android/5.2.0/lazysodium-android-5.2.0-sources.jar
+https://github.com/terl/lazysodium-android/tree/v5.2.0
+https://github.com/terl/lazysodium-java/tree/5.2.0
+
+PublicSuffixList-5.5.1.zip
+
+This archive contains public_suffix_list.dat and the accompanying notice from square/okhttp, tag parent-5.5.1. The unmodified list corresponds to Public Suffix List commit bf32ba1ae6228a185ebf297d636f1c6541149c45. OkHttp compiles it into assets/PublicSuffixDatabase.list for Android.
+
+https://github.com/square/okhttp/tree/parent-5.5.1/okhttp/src/jvmTest/resources/okhttp3/internal/publicsuffix
+https://github.com/publicsuffix/list/blob/bf32ba1ae6228a185ebf297d636f1c6541149c45/public_suffix_list.dat
+
+Your rights under the Mozilla Public License 2.0
+
+The LazySodium source files and the Public Suffix List are covered by the MPL 2.0. You may use, copy, modify and redistribute the covered material under that license. Zurill’s purchase terms do not limit those rights.
+
+If you distribute covered source files, including files you modify, keep them under the MPL 2.0, preserve the required notices and tell recipients how to obtain the license. If you distribute an executable containing covered material, make the corresponding covered source, including your modifications, available to recipients and tell them how to get it. Separate files in a larger work may have different licenses.
+
+See Licenses and notices for the full offline text in MPL-2.0.txt and the component notices in LazySodium-MPL.txt and OkHttp-Public-Suffix-List-MPL.txt.
+
+https://www.mozilla.org/MPL/2.0/

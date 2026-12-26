@@ -7,6 +7,8 @@
     <string name="release_notes">Notas de la versión</string>
 
     <string name="release_0118_zurill">Busca el lince en el nuevo icono de Zurill. Zurill se instala por separado. Vuelve a iniciar sesión para ver tus conversaciones. Los borradores locales y los ajustes se quedan en la aplicación anterior.</string>
+    <string name="release_0118_legal">Abre Términos y privacidad antes de iniciar sesión o desde Acerca de para consultar la política de privacidad y las licencias sin conexión y guardar el código fuente de terceros.</string>
+    <string name="release_0118_services">Usa las comprobaciones periódicas en segundo plano para recibir avisos. Esta versión no ofrece avisos instantáneos ni búsqueda externa de GIF. Puedes seguir subiendo y reproduciendo GIF.</string>
 
     <string name="release_0117_diagrams">Los diagramas Mermaid aparecen más rápido y se conservan en memoria al desplazarte por el chat. Al ampliar o compartir se usa el dibujo completo con los colores personalizados de la gráfica.</string>
     <string name="release_0117_tables">Zurill reconoce las tablas Markdown en bloques de código sin lenguaje, también en las respuestas de bots. Puedes consultar el texto original.</string>

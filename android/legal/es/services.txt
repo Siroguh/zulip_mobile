@@ -1,0 +1,25 @@
+Cliente independiente
+
+Zurill es un cliente independiente para Zulip. Las referencias a Zulip, Android, OpenCode y otros productos identifican programas o servicios compatibles. Sus nombres, logotipos y marcas pertenecen a sus respectivos titulares. La compatibilidad, los enlaces y los avisos de licencia no implican vinculación, patrocinio, certificación ni aprobación por su parte.
+
+Tu organización y sus proveedores
+
+Tú eliges el servidor de Zulip, ya lo aloje tu organización o un proveedor como Zulip Cloud. La organización controla el acceso, el historial, las integraciones y las funciones disponibles. Se aplican sus normas y las condiciones y políticas de privacidad de los servicios que uses. El precio de Zurill no cubre tarifas, planes ni créditos de terceros.
+
+El registro, la recuperación de contraseñas y el inicio de sesión único pueden llevarte al sitio web de tu organización o a un proveedor de identidad. Comprueba la dirección antes de continuar. Zulip gestiona sus páginas de ayuda y recibe los comentarios que le envíes por correo. Para solicitar asistencia sobre Zurill o resolver problemas con la compra, usa los datos de contacto del vendedor de la aplicación.
+
+Enlaces, llamadas y contenido multimedia
+
+Tu navegador gestiona los sitios externos, incluso cuando una página se abre en una pestaña dentro de Zurill. Abrir un entorno de pruebas de código puede compartir el bloque entero en la URL. Al crear un enlace de llamada, es posible que se contacte con el proveedor de reuniones antes de publicar el enlace. Para unirte a la llamada se aplican las condiciones y los permisos de ese proveedor.
+
+Zurill puede descargar automáticamente vistas previas de archivos desde tu organización o su servicio de almacenamiento. Si un mensaje incluye un enlace externo a un GIF compatible, tú decides si quieres cargarlo. Zurill usa el proxy de imágenes de la organización cuando está disponible. Si la descarga es directa, Zurill te indica el proveedor antes de que pulses el botón. El proveedor recibe tu dirección IP y la URL solicitada. La solicitud no incluye credenciales de Zulip. Las cuentas conectadas a Zulip no realizan búsquedas en catálogos de proveedores de GIF.
+
+IA y herramientas conectadas
+
+Cuando confirmas que quieres resumir un tema, Zurill envía la solicitud a tu servidor de Zulip. El servidor selecciona los mensajes y el proveedor de IA. La solicitud puede consumir créditos. El procesamiento puede continuar aunque cierres el resumen.
+
+«Escribir con OpenCode» usa una conexión independiente y opcional con un servidor que tú vinculas. Comprueba quién lo gestiona y qué modelos, herramientas y servicios externos utiliza. Las instrucciones y los archivos pueden desencadenar acciones sin pedirte otra autorización. Las reglas de la sesión limitan la edición directa de archivos a la carpeta de trabajo, pero otras herramientas pueden usar los permisos de los procesos que las ejecutan. Quien administra el servidor debe aislar el espacio de trabajo y limitar el acceso a archivos, secretos y redes. Zurill no puede verificar ese aislamiento. Revisa los textos y archivos generados antes de abrirlos, subirlos o compartirlos.
+
+Avisos
+
+La versión de distribución ofrece comprobaciones periódicas opcionales en tu servidor de Zulip. No usa Firebase Cloud Messaging. Solo las versiones de desarrollo configuradas para ello pueden usar Firebase Cloud Messaging a través de los servicios de Google Play si activas expresamente los avisos instantáneos. En ese caso, Google y la infraestructura de notificaciones push de Zulip intervienen en la entrega y se usan identificadores para registrar el dispositivo y dirigir los avisos.

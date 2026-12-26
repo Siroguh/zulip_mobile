@@ -1,0 +1,28 @@
+Cómo guardar el código fuente sin conexión
+
+Usa los botones de este lector para guardar cada archivo ZIP en la ubicación que elijas. Ambos se incluyen en la aplicación sin coste adicional. También puedes abrir el APK de Zurill como archivo ZIP y extraerlos de assets/sources/. Las direcciones web que figuran a continuación identifican las fuentes originales. No necesitas visitarlas para obtener los archivos.
+
+LazySodium-5.2.0.zip
+
+Es el JAR original de código fuente de Maven para com.goterl:lazysodium-android:5.2.0, con extensión .zip. Incluye los archivos fuente del submódulo LazySodium Java 5.2.0. Zurill no ha modificado estos archivos fuente. La biblioteca nativa libsodium tiene su propia licencia ISC.
+
+https://repo.maven.apache.org/maven2/com/goterl/lazysodium-android/5.2.0/lazysodium-android-5.2.0-sources.jar
+https://github.com/terl/lazysodium-android/tree/v5.2.0
+https://github.com/terl/lazysodium-java/tree/5.2.0
+
+PublicSuffixList-5.5.1.zip
+
+Este archivo contiene public_suffix_list.dat y el aviso que lo acompaña en el repositorio square/okhttp, etiqueta parent-5.5.1. La lista se incluye sin cambios y corresponde a la revisión bf32ba1ae6228a185ebf297d636f1c6541149c45 de Public Suffix List. OkHttp la compila para Android en assets/PublicSuffixDatabase.list.
+
+https://github.com/square/okhttp/tree/parent-5.5.1/okhttp/src/jvmTest/resources/okhttp3/internal/publicsuffix
+https://github.com/publicsuffix/list/blob/bf32ba1ae6228a185ebf297d636f1c6541149c45/public_suffix_list.dat
+
+Tus derechos según la Mozilla Public License 2.0
+
+Los archivos fuente de LazySodium y la lista Public Suffix List se rigen por la MPL 2.0. Puedes usar, copiar, modificar y redistribuir el material cubierto conforme a esa licencia. Las condiciones de compra de Zurill no limitan esos derechos.
+
+Si distribuyes archivos fuente cubiertos por la licencia, incluidos los que modifiques, debes mantenerlos bajo la MPL 2.0, conservar los avisos obligatorios e indicar a los destinatarios cómo obtener la licencia. Si distribuyes un ejecutable que incluya material cubierto, debes poner a disposición de los destinatarios el código fuente correspondiente de ese material, incluidas tus modificaciones, e indicarles cómo obtenerlo. Otros archivos independientes de una obra más amplia pueden tener licencias distintas.
+
+En «Licencias y avisos» puedes consultar sin conexión el texto íntegro en MPL-2.0.txt y los avisos de los componentes en LazySodium-MPL.txt y OkHttp-Public-Suffix-List-MPL.txt.
+
+https://www.mozilla.org/MPL/2.0/

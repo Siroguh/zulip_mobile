@@ -1,0 +1,23 @@
+LazySodium Android 5.2.0 (com.goterl:lazysodium-android:5.2.0)
+https://github.com/terl/lazysodium-android/tree/v5.2.0
+
+This library includes source files from LazySodium Java 5.2.0:
+https://github.com/terl/lazysodium-java/tree/5.2.0
+
+Both projects are licensed under the Mozilla Public License, version 2.0
+(see MPL-2.0.txt). To obtain their source code under that license, open
+the Zurill APK as a ZIP file and extract:
+assets/sources/LazySodium-5.2.0.zip
+
+Notices from the Android and Java sources:
+
+Copyright (c) Terl Tech Ltd • 04/04/2020, 00:05 • goterl.com
+Copyright (c) Terl Tech Ltd • 01/04/2021, 12:31 • goterl.com
+Copyright (c) Terl Tech Ltd • 18/11/2022, 12:07 • goterl.com
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v2.0. If a copy of the MPL was not distributed with this
+file, you can obtain one at http://mozilla.org/MPL/2.0/.
+
+The bundled native libsodium 1.0.20 library is distributed under the
+ISC License (see libsodium-ISC.txt).

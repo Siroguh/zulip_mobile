@@ -7,6 +7,8 @@
     <string name="release_notes">Release notes</string>
 
     <string name="release_0118_zurill">Look for the lynx on the new Zurill icon. Zurill installs separately from earlier versions. Sign in again to see your conversations. Local drafts and settings stay in the previous app.</string>
+    <string name="release_0118_legal">Open Terms &amp; privacy before signing in or from About to read the privacy policy and licenses offline and save third-party source files.</string>
+    <string name="release_0118_services">Use periodic background checks for notifications. Instant alerts and external GIF search are unavailable in this release. You can still upload and play GIFs.</string>
 
     <string name="release_0117_diagrams">Mermaid diagrams render faster and stay in memory as you scroll. Zoom and share use the full drawing, including custom chart colors.</string>
     <string name="release_0117_tables">Zurill recognizes Markdown tables in plain code blocks, including replies from bots. You can still view the original text.</string>

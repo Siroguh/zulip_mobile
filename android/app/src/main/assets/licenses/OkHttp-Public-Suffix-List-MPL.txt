@@ -1,0 +1,23 @@
+Public Suffix List in OkHttp for Android 5.5.1
+https://github.com/square/okhttp/tree/parent-5.5.1/okhttp/src/jvmTest/resources/okhttp3/internal/publicsuffix
+
+OkHttp compiles the list into assets/PublicSuffixDatabase.list. The list
+is licensed under the Mozilla Public License, version 2.0 (see MPL-2.0.txt).
+To obtain the source under that license, open the Zurill APK as a ZIP file
+and extract:
+assets/sources/PublicSuffixList-5.5.1.zip
+
+Source list version: 2024-11-26_09-06-27_UTC
+Commit: bf32ba1ae6228a185ebf297d636f1c6541149c45
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+OkHttp notice:
+
+Note that public_suffix_list.dat is compiled from The Public Suffix List:
+https://publicsuffix.org/list/public_suffix_list.dat
+
+It is subject to the terms of the Mozilla Public License, v. 2.0:
+https://mozilla.org/MPL/2.0/

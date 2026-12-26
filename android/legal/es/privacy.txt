@@ -1,0 +1,59 @@
+Quién trata tus datos
+
+Zurill conecta tu dispositivo directamente con la organización de Zulip que elijas. El uso habitual de la aplicación no envía al vendedor una copia de tus conversaciones ni de tus credenciales. Zurill no comprueba la activación con el vendedor ni incorpora rastreadores publicitarios o análisis de uso. Tu organización y su proveedor de alojamiento gestionan los datos de las cuentas y del espacio de trabajo según sus propios acuerdos. Consulta con tu organización quién tiene acceso, cuánto tiempo conserva los datos y cómo gestiona las copias de seguridad y el borrado en el servidor.
+
+El vendedor es responsable del tratamiento de los datos de pedidos y asistencia que gestiona. Si una tienda vende en nombre propio, explica su tratamiento de datos durante la compra. El titular de los derechos de autor puede ser otra persona o entidad. Esa titularidad por sí sola no da acceso a tus datos.
+
+Antes de iniciar sesión
+
+Cuando introduces una dirección y continúas, Zurill solicita la configuración pública y puede descargar el icono de la organización. Los servidores a los que te conectas pueden ver tu dirección IP, la hora de la solicitud y datos técnicos como la versión de la aplicación. Comprueba la dirección HTTPS antes de introducir credenciales.
+
+El modo espectador usa una cookie de seguridad temporal para obtener la lista de canales públicos en la web sin enviar credenciales de cuenta. El servidor ve lo que solicitas. Los resultados se mantienen en memoria y se borran al salir del lector, perder el acceso o pasar Zurill a segundo plano. El registro, las invitaciones, la recuperación de cuentas y el inicio de sesión único pueden abrir sitios públicos o páginas de proveedores de identidad en el navegador. Se aplican sus políticas de cookies y privacidad.
+
+Tus cuentas y mensajes
+
+Zurill envía los datos de acceso a la organización que elijas. Conserva una clave de API para volver a conectarse. No guarda tu contraseña ni el token de inicio de sesión (JWT). Cifra la dirección del servidor, el correo de la cuenta y la clave de API en el dispositivo mediante Android Keystore y los excluye de las copias de seguridad y de la transferencia entre dispositivos. Android puede verificar tu identidad mediante biometría de alta seguridad o el bloqueo de pantalla antes de mostrarte tu clave personal. Zurill recibe el resultado, nunca tu plantilla biométrica. Quien tenga una copia de la clave podría usar tu cuenta.
+
+La aplicación intercambia con el servidor perfiles, ajustes, datos de las conversaciones, mensajes, archivos, búsquedas y acciones. Puede cargar vistas previas y consultar los recuentos de mensajes sin leer de otras cuentas abiertas. Según los ajustes, otras personas pueden ver si estás en línea, si estás escribiendo y si has leído un mensaje. HTTPS protege los datos durante el tránsito al servidor. El servidor puede leer el contenido de los mensajes.
+
+Antes de enviar un mensaje
+
+• Si está activada la opción «Sincronizar borradores del servidor», los cambios en las respuestas que redactas en línea se envían a Zulip tras una breve pausa. Al confirmar que quieres desactivar la sincronización, se eliminan todos los borradores de esa cuenta en el servidor.
+• Al solicitar una vista previa en el servidor, el texto se envía a Zulip, que puede consultar las páginas enlazadas. Guardar un fragmento o programar un mensaje también envía contenido al servidor.
+• Si eliges un solo documento al subir archivos, la subida empieza de inmediato. Quitar el enlace del borrador no borra el archivo del servidor. Puedes gestionarlo en «Mis archivos subidos».
+
+Qué se guarda en el dispositivo
+
+Zurill cifra los borradores locales y la última posición de cada cuenta, incluidos el texto de búsqueda y los filtros. Pueden conservarse tras reiniciar la aplicación aunque la lectura sin conexión esté desactivada. Los borradores se conservan hasta que los envíes, los programes, los borres o cierres sesión. La aplicación también usa memoria y archivos temporales para las vistas previas y las transferencias. Los ajustes del dispositivo, como el idioma y la apariencia, pueden mantenerse al cambiar de cuenta.
+
+Si activas «Mensajes sin conexión», la copia cifrada puede incluir mensajes directos, canales privados y los archivos que elijas. Puedes leerla durante 24 horas tras cada actualización. La cuenta activa puede actualizarla automáticamente. Sin conexión podrías seguir viendo mensajes borrados o contenido al que ya no tienes acceso en línea. Puedes desactivar la función y borrar la copia. Los borradores locales se conservan aunque la copia caduque o la borres.
+
+Al cerrar sesión se eliminan los datos locales de esa cuenta, incluidos la clave guardada, los borradores, la copia sin conexión y los avisos. La clave sigue siendo válida y los datos del servidor se conservan. Incluso si desactivas la cuenta de Zulip, los mensajes y archivos permanecen en el servidor. Si has expuesto una clave, sustitúyela en los ajustes de la cuenta.
+
+Notificaciones y permisos
+
+Si activas las comprobaciones en segundo plano para una cuenta, Android programa consultas por internet aproximadamente cada 15 minutos, incluso después de reiniciar el dispositivo. Zurill comprueba la actividad pendiente de leer y obtiene los mensajes que cumplen los requisitos. Android puede retrasar las consultas. Puedes desactivarlas en los ajustes de notificaciones. La versión de distribución no usa Firebase Cloud Messaging. Solo las versiones de desarrollo configuradas para ello pueden usarlo para avisos instantáneos si los activas expresamente.
+
+El permiso de notificaciones permite mostrar avisos. Al principio están desactivados el nombre del remitente, los datos de la conversación, la vista previa y los detalles en la pantalla de bloqueo. Android recibe los detalles que actives. Zurill conserva hasta 20 avisos de mensajes por cuenta durante un máximo de 24 horas cada uno. El historial de notificaciones de Android y las aplicaciones con acceso a las notificaciones pueden conservarlos más tiempo, incluso si borras los avisos.
+
+El permiso de cámara permite escanear un código de vinculación en el dispositivo o hacer una foto. Los selectores de Android dan acceso a los archivos y contenidos multimedia que elijas. Puedes cambiar los permisos en los ajustes de Android. Si deniegas un permiso, es posible que no puedas usar la función que lo necesita.
+
+Servicios opcionales y copias
+
+«Escribir con OpenCode» envía al servidor que vincules una pauta de redacción, tu instrucción y los nombres, tipos y contenidos originales de los archivos seleccionados. Sus modelos y herramientas pueden procesarlos en otros lugares. Zurill no añade automáticamente tu historial de Zulip, borrador, destino ni credenciales. Las sesiones permiten leer datos y usar herramientas sin pedir otra autorización. Los comandos del sistema y otras herramientas pueden acceder a datos fuera de la carpeta de trabajo. Usa un servidor aislado de confianza.
+
+Zurill cifra el token de vinculación y una solicitud por cuenta, incluidos los archivos enviados y recibidos. Al eliminar la conexión se borra el token local. Descartar una solicitud o cerrar sesión no elimina la sesión remota. Subir un resultado a Zulip y enviar el mensaje son acciones separadas. Los resúmenes de temas usan el servidor de tu organización y el proveedor de IA que esta elija.
+
+Los GIF enlazados se cargan cuando lo pides. Una descarga directa revela tu dirección IP al proveedor indicado. No hay búsquedas en catálogos de GIF en línea. Consulta «Servicios de terceros» para saber más sobre los enlaces, el contenido multimedia y otros proveedores.
+
+Al imprimir, compartir, copiar o exportar, otras aplicaciones, servicios de almacenamiento o personas pueden recibir una copia. Las exportaciones pueden incluir mensajes privados o claves. Las copias externas pueden conservarse tras cerrar sesión. Gestiónalas en el destino. Retirar el permiso para que tu organización exporte datos no elimina las copias anteriores. La exportación puede seguir siendo posible por el consentimiento de otros participantes o por los derechos de acceso de la organización.
+
+Pedidos y asistencia
+
+El vendedor puede recibir de ti o de la tienda datos de contacto y facturación, referencias de pedido, fechas, importes y el estado del pago o reembolso. Usa los datos necesarios para tramitar la compra, entregar la aplicación y prestar la asistencia prevista en el contrato. Sin los datos obligatorios puede ser imposible completar el pedido. Conserva los registros fiscales y contables por obligación legal. Usa la correspondencia y los adjuntos que decidas enviar para atender tus consultas y, cuando sea necesario, por su interés legítimo en resolver incidencias y defenderse ante reclamaciones. Omite las credenciales y oculta los datos privados.
+
+Según la operación, los destinatarios pueden incluir la tienda, proveedores de pagos y comunicaciones, asesores profesionales y autoridades cuando lo exija la ley. Los registros de pedidos se conservan durante los plazos legales aplicables. Los datos de asistencia se conservan el tiempo necesario para resolver la incidencia y, si procede, hasta que se resuelvan las reclamaciones o venzan los plazos para reclamar. Para conocer las posibles transferencias fuera del Espacio Económico Europeo, la decisión de adecuación u otras garantías aplicables y cómo obtener una copia, escribe a la dirección de privacidad indicada arriba. Los servicios que elijas pueden tratar datos en otros países según sus propias políticas.
+
+Tus derechos
+
+Para consultas sobre los datos que conserva el vendedor, escribe a la dirección de privacidad indicada arriba. En los casos previstos por el RGPD, puedes solicitar el acceso, la rectificación, la supresión, la limitación del tratamiento o la portabilidad de tus datos y oponerte al tratamiento basado en intereses legítimos. Puedes retirar tu consentimiento en cualquier momento sin que ello afecte a la licitud del tratamiento anterior. También puedes presentar una reclamación ante una autoridad de protección de datos, como la Agencia Española de Protección de Datos (https://www.aepd.es/). Para los datos de tu espacio de trabajo, dirígete a tu organización; para los registros de la tienda, a la tienda.
