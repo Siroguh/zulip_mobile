@@ -6,6 +6,11 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Release notes</string>
 
+    <string name="release_0120_reconnect">After a brief interruption, direct alerts can pick up where they left off. You don’t need to change your battery settings.</string>
+    <string name="release_0120_checks">If a message check fails, Zurill retries it without disconnecting. Automatic checks can continue at a limited rate while Zurill reconnects.</string>
+    <string name="release_0120_retry">In “Alerts on this phone”, see whether the connection or a message check failed and tap “Retry now”. If Zulip is limiting requests, Zurill shows a notice in place of the button and retries automatically.</string>
+    <string name="release_0120_view_pins">Tap the pin icon to find a channel or topic and pin it in the current view, even in a DM. Shortcuts stay visible as you scroll. Each account and view has its own shortcuts on this device. Your pins on Zulip stay the same.</string>
+
     <string name="release_0119_direct">For faster alerts without push, open “Alerts on this phone”, turn on background checks for this account, then tap “Start direct alerts”. Zurill listens to your Zulip server and keeps your alert and privacy settings.</string>
     <string name="release_0119_stop">Stop direct alerts for one account in settings or tap “Stop” on the silent notification for all accounts. Periodic checks stay scheduled even if the connection drops.</string>
     <string name="release_0119_battery">Listening can use more data and battery. You can separately ask Android to exempt Zurill from battery optimization for all accounts. Alerts may still be late or missed.</string>

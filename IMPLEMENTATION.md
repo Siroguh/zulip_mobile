@@ -2,6 +2,21 @@
 
 ## High priority
 
+- [x] Keep channel and topic pins independent for each view and account with encrypted local storage.
+- [x] Open and manage pinned shortcuts from any workspace view, including conversations and searches.
+- [x] Give Local drafts, Scheduled messages and Reminders independent shortcuts in their list dialogs.
+- [x] Hide pinned names and block opening them while channel access is being rechecked.
+- [x] Pin or unpin channels and topics directly from row, conversation and message actions.
+- [x] Verify both Material pin icons and include their hashes in the release inventory.
+- [x] Document local view pins in English and Spanish and verify independent views, encrypted persistence and account removal on the Pixel 8 Android 15 emulator.
+- [x] Recover dropped direct alert polls without discarding the Zulip queue or its cursor.
+- [x] Retry failed checks independently and keep checking during prolonged event outages.
+- [x] Confirm that the event stream responds after reconnecting and clear old errors promptly.
+- [x] Respect active server rate limits in manual and periodic notification checks for the same account.
+- [x] Explain connection and check failures in English and Spanish and allow a safe manual retry.
+- [x] Document direct alert recovery and prepare Android 0.1.20 release notes.
+- [x] Verify Android 0.1.20 delivery, screen-off recovery, empty recovery replies, throttling, pause, Stop and periodic fallback on the Pixel 8 Android 15 emulator.
+- [-] Verify the Android 0.1.19 upgrade and publish the signed 0.1.20 private evaluation APK and checksum.
 - [x] Listen for Zulip message changes through a lightweight, cancellable event queue for direct alerts.
 - [x] Run direct alerts in an opt-in Android foreground service with a silent status, Stop action, reconnects and periodic fallback.
 - [x] Add bilingual direct alert controls and an optional Android battery optimization exemption request.

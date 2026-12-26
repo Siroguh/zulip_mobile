@@ -6,6 +6,11 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Notas de la versión</string>
 
+    <string name="release_0120_reconnect">Tras un corte breve, los avisos directos pueden reanudarse donde se interrumpieron. No hace falta cambiar los ajustes de batería.</string>
+    <string name="release_0120_checks">Si falla una comprobación de mensajes, Zurill la reintenta sin desconectarse. Las comprobaciones automáticas pueden continuar con una frecuencia limitada mientras Zurill intenta reconectarse.</string>
+    <string name="release_0120_retry">En «Avisos en este teléfono», consulta si ha fallado la conexión o la comprobación de mensajes y pulsa «Reintentar ahora». Si Zulip limita las solicitudes, Zurill muestra un aviso en lugar del botón y lo reintenta automáticamente.</string>
+    <string name="release_0120_view_pins">Pulsa el icono de la chincheta para buscar un canal o un tema y fijarlo en la vista actual, incluso en un chat directo. Los accesos directos siguen visibles al desplazarte. Cada cuenta y cada vista tienen sus propios accesos en este dispositivo. Lo que tengas fijado en Zulip no cambia.</string>
+
     <string name="release_0119_direct">Para recibir avisos antes sin usar notificaciones push, abre «Avisos en este teléfono», activa las comprobaciones en segundo plano para esta cuenta y pulsa «Iniciar avisos directos». Zurill mantiene la conexión con tu servidor de Zulip y respeta tus ajustes de avisos y privacidad.</string>
     <string name="release_0119_stop">Detén los avisos directos de una cuenta en los ajustes o pulsa «Detener» en la notificación silenciosa para detenerlos en todas. Las comprobaciones periódicas siguen programadas aunque se pierda la conexión.</string>
     <string name="release_0119_battery">Mantener la conexión puede consumir más datos y batería. Por separado, puedes pedir a Android que excluya a Zurill de la optimización de batería para todas las cuentas. Aun así, los avisos pueden retrasarse o no llegar.</string>

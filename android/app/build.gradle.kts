@@ -209,8 +209,8 @@ android {
         applicationId = "chat.zurill.android"
         minSdk = 33
         targetSdk = 37
-        versionCode = 20
-        versionName = "0.1.19"
+        versionCode = 21
+        versionName = "0.1.20"
     }
 
     // Keep the universal APK under Tangled's 50 MiB artifact limit.
