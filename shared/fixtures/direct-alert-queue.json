@@ -1,0 +1,5 @@
+{
+  "result": "success", "msg": "", "queue_id": "demo-queue",
+  "last_event_id": 1, "idle_queue_timeout_secs": 600,
+  "zulip_version": "12.0", "zulip_feature_level": 481, "zulip_merge_base": "12.0"
+}

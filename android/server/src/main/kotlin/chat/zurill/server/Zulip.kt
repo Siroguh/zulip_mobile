@@ -97,10 +97,12 @@ class Zulip(http: OkHttpClient = OkHttpClient()) {
     }
 
     /** Each collection opens a separate queue and signals when to recheck [backgroundAlerts].
+     * On recovery, supply [onRecovered] to request a nonblocking first poll. It runs in
+     * the collector's context once that poll succeeds, even when there are no events.
      * Recollect after backing off on [ChatFailure] or [ExpiredQueue]. */
-    fun alertEvents(account: Account): Flow<Unit> = flow {
+    fun alertEvents(account: Account, onRecovered: (() -> Unit)? = null): Flow<Unit> = flow {
         val safe = Account.create(account.origin, account.email, account.key)
-        Api(transport, safe.origin, safe).listenForAlerts { emit(Unit) }
+        Api(transport, safe.origin, safe).listenForAlerts(onRecovered) { emit(Unit) }
     }
 
     internal suspend fun connect(account: Account, origin: String): ChatClient {

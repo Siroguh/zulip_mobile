@@ -22,7 +22,7 @@ private class AlertBatch(
     @SerialName("ignored_parameters_unsupported") val ignored: List<String> = emptyList(),
 )
 
-internal suspend fun Api.listenForAlerts(changed: suspend () -> Unit) {
+internal suspend fun Api.listenForAlerts(onRecovered: (() -> Unit)?, changed: suspend () -> Unit) {
     val registration = post("register", mapOf(
         "event_types" to """["message","update_message_flags","delete_message"]""",
         "fetch_event_types" to "[]",
@@ -37,18 +37,32 @@ internal suspend fun Api.listenForAlerts(changed: suspend () -> Unit) {
         var cursor = (registration["last_event_id"] as? JsonPrimitive)?.takeUnless { it.isString }
             ?.longOrNull?.takeIf { it >= -1 } ?: throw ChatFailure(Problem.Server)
         // The server normally includes its timeout only with the full realm snapshot.
-        val poller = eventPoller(registration.number("event_queue_longpoll_timeout_seconds") ?: 90)
+        val poller = eventPoller(registration.number("event_queue_longpoll_timeout_seconds")?.takeIf { it > 0 } ?: 90)
         changed() // Cover the gap before registration while new events are already queued.
+        var consecutiveDrops = 0
+        var probe = onRecovered != null
         while (true) {
             currentCoroutineContext().ensureActive()
             val batch = try {
-                get<AlertBatch>("events", mapOf("queue_id" to queue, "last_event_id" to cursor.toString()), poller)
+                get<AlertBatch>("events", buildMap {
+                    put("queue_id", queue)
+                    put("last_event_id", cursor.toString())
+                    if (probe) put("dont_block", "true")
+                }, poller)
+            } catch (failure: ChatFailure) {
+                // A dropped response hasn't acknowledged its events. Repeat just this GET
+                // with the same cursor before handing a longer outage to the listener.
+                if (failure.problem != Problem.Network || consecutiveDrops >= 2) throw failure
+                consecutiveDrops++
+                delay(500L * consecutiveDrops)
+                continue
             } catch (failure: ExpiredQueue) {
                 expired = true
                 throw failure
             }
             if (batch.result != "success" || batch.ignored.isNotEmpty() || (batch.queue != null && batch.queue != queue))
                 throw ChatFailure(Problem.Server)
+            consecutiveDrops = 0
             var next = cursor
             var refresh = false
             for (event in batch.events) {
@@ -59,8 +73,14 @@ internal suspend fun Api.listenForAlerts(changed: suspend () -> Unit) {
                     "update_message_flags" -> if (event.flag == "read") refresh = true
                 }
             }
+            // An empty nonblocking reply confirms recovery. Proceed straight to
+            // the long poll with the same cursor, without another message check.
+            if (probe) {
+                currentCoroutineContext().ensureActive()
+                onRecovered?.invoke()
+                probe = false
+            } else if (next == cursor) delay(500)
             if (refresh) changed()
-            if (next == cursor) delay(500)
             cursor = next
         }
     } finally {
