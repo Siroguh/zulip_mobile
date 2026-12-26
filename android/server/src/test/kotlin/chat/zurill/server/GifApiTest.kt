@@ -3,6 +3,7 @@ package chat.zurill.server
 import chat.zurill.core.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.serialization.json.*
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.*
@@ -14,17 +15,48 @@ class GifApiTest {
     private val account = Account.create("office.example.org", "alex@example.org", "test-key")
     private fun MockWebServer.reply(text: String) = enqueue(MockResponse.Builder().body(text).build())
 
-    @Test fun `foreground registration prefers Tenor and disabling GIFs drops the live source`() = runBlocking {
+    @Test fun `live registration and rating changes never enable provider searches even with valid keys`() = runBlocking {
         MockWebServer().use { server ->
             server.start()
-            server.reply(fixture("profile")); server.reply(fixture("gif-queue")); server.reply(fixture("gif-events")); server.reply("{}")
-            val client = Zulip().connect(account, server.url("/").toString().dropLast(1))
-            val changes = withTimeout(5_000) { client.changes().take(2).toList() }
+            val endpoint = server.url("/")
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                check(request.url.host == "office.example.org")
+                val local = request.url.newBuilder().scheme(endpoint.scheme).host(endpoint.host).port(endpoint.port).build()
+                chain.proceed(request.newBuilder().url(local).build())
+            }.build()
+            server.reply(fixture("profile"))
+            val client = Zulip(http).connect(account)
             server.takeRequest()
-            val fields = server.takeRequest().body!!.utf8().substringAfter("fetch_event_types=").substringBefore('&')
-            for (field in listOf("tenor", "klipy", "giphy")) assertTrue("%22$field%22" in fields)
-            assertEquals(GifProvider.Tenor, changes.first().filterIsInstance<Change.Gifs>().single().source?.provider)
-            assertNull(changes.last().filterIsInstance<Change.Gifs>().single().source)
+            val queue = json.parseToJsonElement(fixture("gif-queue")).jsonObject
+            val providers = listOf("tenor", "klipy", "giphy")
+            for (provider in providers) {
+                val registration = JsonObject(queue.filterKeys { !it.endsWith("_api_key") || it == "${provider}_api_key" })
+                val key = registration.getValue("${provider}_api_key").jsonPrimitive.content
+                assertTrue(key.isNotBlank())
+                assertEquals(GifRating.G, registration.gifPolicy(530)?.current)
+                server.reply(registration.toString())
+                server.reply(fixture("gif-events"))
+                server.reply(fixture("gif-events").replace("\"id\": 0", "\"id\": 1").replace("\"value\": 0", "\"value\": 2"))
+                server.reply("""{"events":[{"id":2,"type":"realm","op":"update_dict","data":{"gif_rating_policy":1}}]}""")
+                server.reply("{}")
+                val before = server.requestCount
+                val changes = withTimeout(5_000) { client.changes().take(4).toList() }
+                assertTrue(Change.Registered in changes.first())
+                assertTrue(changes.drop(1).all { Change.GifSettings in it })
+                assertTrue(changes.flatten().none { it is Change.Gifs })
+                assertEquals(5, server.requestCount - before)
+                val requests = List(5) { server.takeRequest() }
+                assertEquals(listOf("POST", "GET", "GET", "GET", "DELETE"), requests.map { it.method })
+                val fields = requests.first().body!!.utf8().substringAfter("fetch_event_types=").substringBefore('&')
+                assertTrue("%22realm%22" in fields)
+                for (field in providers) assertFalse(field in fields)
+                for (request in requests) {
+                    assertFalse(key in request.url.toString())
+                    assertFalse(request.headers.any { key in it.second })
+                    assertFalse(key in request.body?.utf8().orEmpty())
+                }
+            }
         }
     }
 
@@ -40,7 +72,7 @@ class GifApiTest {
             }.build()
             val api = Api(http, account.origin, account)
             fun source(level: Int, rating: GifRating?, tenor: String? = "t", klipy: String? = "k", giphy: String? = "g") =
-                api.gifSource(level, rating, tenor, klipy, giphy)
+                api.syntheticGifSource(level, rating, tenor, klipy, giphy)
             assertNull(source(530, null)); assertNull(source(530, GifRating.Disabled)); assertNull(source(54, GifRating.G))
             assertNull(source(485, GifRating.G, "", "k", ""))
             assertEquals(GifProvider.Giphy, source(441, GifRating.G)?.provider)

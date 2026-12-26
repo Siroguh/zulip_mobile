@@ -6,7 +6,8 @@ import kotlinx.serialization.json.*
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
-internal fun Api.gifSource(level: Int, rating: GifRating?, tenor: String?, klipy: String?, giphy: String?): GifSource? {
+// Only synthetic tests with intercepted HTTP can opt into the provider protocol.
+internal fun Api.syntheticGifSource(level: Int, rating: GifRating?, tenor: String?, klipy: String?, giphy: String?): GifSource? {
     if (level < 55 || rating == null || rating == GifRating.Disabled) return null
     val (provider, key) = when {
         level >= 442 && !tenor.isNullOrBlank() -> GifProvider.Tenor to tenor
@@ -82,5 +83,4 @@ private class ProviderGifs(private val http: OkHttpClient, override val provider
     }
 }
 
-// Never use Api.exchange: provider searches and CDN downloads must not receive Zulip credentials.
-internal suspend fun OkHttpClient.gifRequest(url: HttpUrl, limit: Int) = publicBytes(Request.Builder().url(url).build(), limit)
+private suspend fun OkHttpClient.gifRequest(url: HttpUrl, limit: Int) = publicBytes(Request.Builder().url(url).build(), limit)

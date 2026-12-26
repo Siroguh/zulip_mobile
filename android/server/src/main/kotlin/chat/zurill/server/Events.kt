@@ -188,14 +188,6 @@ private class Registration(
     @SerialName("realm_media_preview_size") val previewSize: JsonElement? = null,
     @SerialName("server_inline_image_preview") val serverImages: JsonElement? = null,
     @SerialName("realm_inline_image_preview") val realmImages: JsonElement? = null,
-    @SerialName("tenor_api_key") val tenor: String? = null,
-    @SerialName("klipy_api_key") val klipy: String? = null,
-    @SerialName("giphy_api_key") val giphy: String? = null,
-    @SerialName("realm_gif_rating_policy") val gifRating: JsonElement? = null,
-    @SerialName("realm_giphy_rating") val legacyRating: JsonElement? = null,
-    @SerialName("gif_rating_policy_options") val gifOptions: JsonElement? = null,
-    @SerialName("gif_rating_options") val legacyOptions: JsonElement? = null,
-    @SerialName("giphy_rating_options") val giphyOptions: JsonElement? = null,
     @SerialName("channel_folders") val folders: List<FolderWire>? = null,
     @SerialName("max_channel_folder_name_length") val folderName: Int = 60,
     @SerialName("max_channel_folder_description_length") val folderDescription: Int = 1024,
@@ -340,7 +332,7 @@ internal fun JsonArray.directHistory(me: Long) = Change.DirectHistory(mapNotNull
 
 private suspend fun Api.register() = form<Registration>("POST", "register", mapOf(
     "event_types" to json.encodeToString(interests.keys.toList() + callEvents + listOf("realm", "realm_bot", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "user_topic", "user_settings", "typing", "typing_edit_message", "presence", "user_status", "muted_users", "alert_words", "url_embed_data")),
-    "fetch_event_types" to json.encodeToString(listOf("message", "update_message_flags", "starred_messages", "recent_private_conversations", "realm", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders", "reminders", "tenor", "klipy", "giphy")),
+    "fetch_event_types" to json.encodeToString(listOf("message", "update_message_flags", "starred_messages", "recent_private_conversations", "realm", "realm_emoji", "realm_linkifiers", "realm_playgrounds", "video_calls", "user_topic", "subscription", "user_settings", "presence", "user_status", "muted_users", "alert_words", "navigation_views", "channel_folders", "reminders")),
     "include_subscribers" to "false",
     "slim_presence" to "true",
     "client_capabilities" to """{"empty_topic_name":true,"bulk_message_deletion":true,"stream_typing_notifications":true,"user_settings_object":true,"simplified_presence_events":true,"individual_emoji_changes":true,"linkifier_url_template":true,"notification_settings_null":true}""",
@@ -540,13 +532,6 @@ internal fun Api.eventChanges(me: Person) = flow {
                 queue.emailAuth, queue.minimum, queue.maximum, queue.version, queue.level, queue.passwordLogin)
             val calls = CallSettings(queue.level, queue.callProvider, queue.jitsi, queue.defaultJitsi ?: queue.legacyJitsi,
                 queue.zoom, queue.webex, queue.google)
-            val gifOptions = when {
-                queue.level >= 453 -> queue.gifOptions
-                queue.level >= 442 -> queue.legacyOptions
-                else -> queue.giphyOptions
-            }
-            fun gifs(value: JsonElement?) = gifSource(queue.level, gifPolicy(value, gifOptions)?.current,
-                queue.tenor, queue.klipy, queue.giphy)
             var size = queue.previewSize.previewSize(queue.level)
             var images = queue.realmImages
             fun previews() = Change.Previews(queue.serverImages != JsonPrimitive(false) && images != JsonPrimitive(false),
@@ -565,7 +550,6 @@ internal fun Api.eventChanges(me: Person) = flow {
                 }
                 queue.directHistory?.let { add(it.directHistory(me.id)) }
                 if (size != null || images != null || queue.serverImages != null) add(previews())
-                gifs(if (queue.level >= 453) queue.gifRating else queue.legacyRating)?.let { add(Change.Gifs(it)) }
                 uploadLimitMiB?.let { add(Change.UploadLimit(it)) }
                 if (queue.level >= 399) queue.reminders?.let { add(Change.Reminders(it.reminderMarks())) }
                 if (initialUnreads != null) add(initialUnreads)
@@ -692,7 +676,6 @@ internal fun Api.eventChanges(me: Person) = flow {
                 val previousCalls = calls.options()
                 var newPolicy: Change.EmojiPolicy? = null
                 var codeDefault: String? = null
-                var gifRating: JsonElement? = null
                 var previewsChanged = false
                 for (event in batch) {
                     calls.token(event)
@@ -730,7 +713,8 @@ internal fun Api.eventChanges(me: Person) = flow {
                     if (setting("default_language") != null || setting("default_code_block_language") != null ||
                         setting("default_avatar_source") != null || setting(DIGESTS) != null || setting(DIGEST_DAY) != null ||
                         setting(EMAIL_CONTENT) != null || setting(ENCRYPTED_PUSH) != null) changes.add(Change.UserDefaults)
-                    setting(gifField(queue.level))?.let { gifRating = it }
+                    // Refresh administrator settings without ever providing a search source to live clients.
+                    if (setting(gifField(queue.level)) != null) changes.add(Change.GifSettings)
                     setting("inline_image_preview")?.let { images = it; previewsChanged = true }
                     if (setting("inline_url_embed_preview") != null) previewsChanged = true
                     if (queue.level >= 469) setting("media_preview_size")?.let {
@@ -801,10 +785,6 @@ internal fun Api.eventChanges(me: Person) = flow {
                 if (groupSettings != before) changes.add(groupSettings)
                 codeDefault?.let { changes.add(Change.CodeDefault(it)) }
                 if (previewsChanged) changes.add(previews())
-                gifRating?.let {
-                    changes.add(Change.GifSettings)
-                    changes.add(Change.Gifs(gifs(it)))
-                }
                 if (topicRules != previousTopics) changes.add(Change.Topics(topicRules))
                 if (previousGuests != guestSettings) {
                     changes.add(Change.Guests(queue.level, guestSettings.toMap()))

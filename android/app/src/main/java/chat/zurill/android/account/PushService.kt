@@ -4,12 +4,14 @@ import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import chat.zurill.core.*
 import chat.zurill.server.*
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailabilityLight
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -44,25 +46,31 @@ internal class PushSync(private val context: Context) {
         // Delivery takes only AndroidAlerts.writes, never the network lock.
         private val registration = Mutex()
 
-        fun configured(context: Context) = FirebaseApp.getApps(context).any { it.name == FirebaseApp.DEFAULT_APP_NAME } &&
+        // Inspect resources without initializing Firebase. A temporary Play services outage
+        // should not cancel renewal jobs for an opted-in development build.
+        private fun hasProject(context: Context) = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+            FirebaseOptions.fromResource(context) != null
+
+        fun configured(context: Context) = hasProject(context) &&
             GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
     }
 
     private fun job(id: Int) = JobInfo.Builder(id, ComponentName(context, AlertJob::class.java))
         .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true)
 
-    fun tokenChanged() { jobs.schedule(job(TOKEN).build()) }
+    fun tokenChanged() { if (hasProject(context)) jobs.schedule(job(TOKEN).build()) }
 
     suspend fun restore() {
-        if (!vault.hasPush()) {
+        if (!vault.hasPush() || !hasProject(context)) {
             jobs.cancel(RENEW)
+            jobs.cancel(TOKEN)
         } else if (jobs.getPendingJob(RENEW) == null) {
             check(jobs.schedule(job(RENEW).setPeriodic(86400000L).build()) == JobScheduler.RESULT_SUCCESS)
         }
     }
 
     suspend fun renew() {
-        if (!vault.hasPush()) return
+        if (!vault.hasPush() || !hasProject(context)) return
         for (entry in vault.load()) {
             val slot = entry.slot ?: continue
             try { update(slot, null) } catch (_: Exception) { currentCoroutineContext().ensureActive() }
@@ -70,7 +78,7 @@ internal class PushSync(private val context: Context) {
     }
 
     private suspend fun token(): String = withContext(Dispatchers.IO) {
-        if (!configured(context)) throw ChatFailure(Problem.Forbidden)
+        if (!configured(context) || FirebaseApp.initializeApp(context) == null) throw ChatFailure(Problem.Forbidden)
         try { Tasks.await(FirebaseMessaging.getInstance().token, 15, TimeUnit.SECONDS) }
         catch (_: Exception) { throw ChatFailure(Problem.Network) }
     }
@@ -99,7 +107,8 @@ internal class PushSync(private val context: Context) {
             restore()
             return@withLock
         }
-        if (vault.alerts(entry) != null || !AndroidAlerts(context).allowed(slot)) throw ChatFailure(Problem.Forbidden)
+        if (!hasProject(context) || vault.alerts(entry) != null || !AndroidAlerts(context).allowed(slot))
+            throw ChatFailure(Problem.Forbidden)
         val session = Zulip().pushRegistration(entry.account, requireNotNull(entry.userId))
         val remote = session.devices.singleOrNull { it.id == before?.device }
         if (before != null && remote == null) {

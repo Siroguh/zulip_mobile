@@ -85,7 +85,7 @@ internal class DownloadApi(private val api: Api) : DownloadClient {
 
     override suspend fun linkedGif(image: LinkedGif): ByteArray {
         val url = if (image.proxied) api.origin + image.path else image.original
-        return previews.gifRequest(url.toHttpUrl(), LinkedMedia.BYTE_LIMIT)
+        return previews.publicBytes(Request.Builder().url(url).build(), LinkedMedia.BYTE_LIMIT)
     }
 
     // Signed links are single-purpose. Never add the API Authorization header or cache the response.

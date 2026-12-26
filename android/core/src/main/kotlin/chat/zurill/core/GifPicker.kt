@@ -44,7 +44,7 @@ class LinkedGif private constructor(val provider: GifProvider, val original: Str
     }
 }
 
-/** A foreground registration supplies one provider and rating. Keys stay in the transport. */
+/** Local demo catalogs and synthetic protocol tests supply the search provider. */
 interface GifSource {
     val provider: GifCatalog
     suspend fun search(query: String, language: String, cursor: String?): GifPage

@@ -15,7 +15,7 @@ Requires Android 13 (API 33) or newer. Zurill installs as `chat.zurill.android`.
 
 The [launcher icon](../shared/brand/icon.svg) uses a black lynx on orange. Themed icons and notifications use its [silhouette](../shared/brand/symbol.svg). The [sign-in logo](../shared/brand/logo.svg) combines it with [custom lettering](../shared/brand/wordmark.svg) based on [Space Grotesk](https://github.com/floriankarsten/space-grotesk). The letters are outlines and need no installed font.
 
-For builds with instant alerts, pass `-PzurillPushResources=/path/to/res` with the external Firebase resources for the Android build.
+Only authorized debug testing can use `-PzurillPushResources=/path/to/res`. Supply a project whose sender is supported by the push forwarding service and whose owner permits this use. The release variant excludes that resource directory and the Firebase delivery components. Use periodic checks for notifications in release builds.
 
 Gradle caches the task configuration in `android/.gradle/` between builds. Run `scripts/check.sh` twice with the same options to check for `Configuration cache entry reused`. Use `scripts/check.sh --no-configuration-cache` to diagnose a configuration problem.
 
@@ -465,7 +465,7 @@ On Zulip feature levels 500–501 and 504+, requiring encrypted push stops deliv
 
 **Account → Notifications → Do Not Disturb** silences instant alerts and pauses Zurill’s background checks and test notifications across all accounts on this phone. It clears existing message alerts and keeps each account’s choices. Turn it off there or tap **Resume alerts** in **Alerts on this phone**. Messages sent through the second you resumed stay silent, using the phone’s clock. Email, other devices and Android’s system settings stay unchanged. The demo has its own switch.
 
-**Alerts on this phone → Instant alerts** requires Zulip feature level 470+, Google Play services and a build configured for Zulip’s Firebase sender. **Check registration** respects removals made elsewhere. Only **Turn on instant alerts** registers a new device. Reopen this screen after testing from **Mobile devices** to see the last encrypted test received from Zulip. Local tests don’t count. Signing out erases the local keys and requests removal of this device from Zulip.
+In a configured debug build, **Alerts on this phone → Instant alerts** requires Zulip feature level 470+ and Google Play services. **Check registration** respects removals made elsewhere. Only **Turn on instant alerts** registers a new device. Reopen this screen after testing from **Mobile devices** to see the last encrypted test received from Zulip. Local tests don’t count. Signing out erases the local keys and requests removal of this device from Zulip.
 
 **Alerts on this phone** lets you enable background checks separately for each account on Zulip feature level 366 or later. Android schedules a network check about every 15 minutes and can delay it to save battery. **Check now** runs one immediately. The first check skips existing messages. Each later check looks at up to 100 new unread messages, checking DMs and personal mentions first. Muted conversations, muted senders, collapsed messages, your own messages and group DMs with a muted participant are skipped. Wildcard mentions alone do not trigger alerts.
 
@@ -965,9 +965,9 @@ Each drawing can contain up to 38,400 elements, 96 levels of nesting, 64 attribu
 
 Animation `values` lists share a budget of 1,638,400 entries per drawing. A `translate` animation can have up to 819,200 positions, each with an x coordinate and optional y coordinate. Other animations can have up to 3,200 entries each. Rectangles can animate `width` and `height` between 0 and 32,768. Polylines and polygons can animate `points` with the same number of coordinate pairs in every frame, up to 4,096 pairs per frame and 819,200 animated pairs per drawing. Coordinates in these lists must be decimal numbers between −100,000 and 100,000. **Stop animation** restores the original shapes and positions.
 
-In a reply or edit, choose **Message tools → Insert GIF**. The picker names the provider before you search. Submit a search or tap **Featured** to contact that provider. It receives your IP address and any submitted search terms. Tap the play button to preview motion or tap the picture to insert a link. You can type a description between the brackets and keep writing before sending. The demo has eight offline samples.
+**Message tools → Insert GIF** searches eight offline samples in the debug demo. Live accounts do not request GIF provider keys or search external catalogs. You can still upload GIFs, share links and manage the organization’s GIF rating for clients that support search.
 
-When a message contains a supported GIF link, tap **Load GIF** to fetch it. Zurill uses Zulip’s image proxy when provided. A direct download identifies the provider before you tap. The picker and linked GIFs never send Zulip credentials. An image you just chose can appear immediately from memory.
+When a message contains a supported GIF link, tap **Load GIF** to fetch it. Zurill uses Zulip’s image proxy when provided. A direct download identifies the provider before you tap and exposes your IP address to it. Linked GIF requests never send Zulip credentials.
 
 Owners and administrators can review the maximum rating or disable GIF searches under **Organization settings → GIF picker**. The server supplies the available ratings. This setting applies to everyone using the organization’s picker. Members can still paste GIF links or upload GIF files when the picker is disabled.
 

@@ -209,7 +209,7 @@
 - [x] Write action messages, create polls and start shared task lists from the composer.
 - [x] Add poll choices, vote, view voters and add or complete shared tasks.
 - [x] Browse images and videos, zoom and pan images, play audio and save or share original files.
-- [x] Search for GIFs and control playback of animated images.
+- [x] Search the offline GIF demo catalog and control playback of animated images in live conversations.
 - [x] Review multiple attachments, resume chunked uploads and convert long pasted text into a file.
 - [x] Search and sort uploads, find messages using a file and remove unused uploads.
 - [x] Insert voice and video call links using the organization’s provider.

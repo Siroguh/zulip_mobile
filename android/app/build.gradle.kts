@@ -48,7 +48,7 @@ android {
         isShrinkResources = true
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "release.pro")
     }
-    providers.gradleProperty("zurillPushResources").orNull?.let { sourceSets["main"].res.srcDir(it) }
+    providers.gradleProperty("zurillPushResources").orNull?.let { sourceSets["debug"].res.srcDir(it) }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
