@@ -6,6 +6,9 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Notas de la versión</string>
 
+    <string name="release_0117_diagrams">Los diagramas Mermaid aparecen más rápido y se conservan en memoria al desplazarte por el chat. Al ampliar o compartir se usa el dibujo completo con los colores personalizados de la gráfica.</string>
+    <string name="release_0117_tables">Rill reconoce las tablas Markdown en bloques de código sin lenguaje, también en las respuestas de bots. Puedes consultar el texto original.</string>
+
     <string name="release_0116_clear">Los administradores y propietarios pueden elegir «Limpiar» en un chat directo o tema, o «Eliminar chat» desde la lista. Una sola confirmación borra el historial para todos de forma definitiva, según los permisos de Zulip. Los borradores sin enviar se conservan en este dispositivo.</string>
     <string name="release_0115_lock_screen">En «Avisos en este teléfono» puedes mostrar el remitente, el destino y la vista previa del mensaje en la pantalla de bloqueo. Se activa por cuenta y respeta los ajustes de privacidad de Android.</string>
 
