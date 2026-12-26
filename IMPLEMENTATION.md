@@ -2,6 +2,13 @@
 
 ## High priority
 
+- [x] Listen for Zulip message changes through a lightweight, cancellable event queue for direct alerts.
+- [x] Run direct alerts in an opt-in Android foreground service with a silent status, Stop action, reconnects and periodic fallback.
+- [x] Add bilingual direct alert controls and an optional Android battery optimization exemption request.
+- [x] Document direct notification behavior, privacy, battery choices and Google Play review requirements for Android 0.1.19.
+- [x] Verify direct alerts, reconnection, battery choices and periodic fallback on Android and prepare a signed local evaluation APK.
+- [x] Publish and verify the signed Android 0.1.19 evaluation APK and checksum in the private repository.
+- [ ] Measure overnight delivery and battery use on a physical Android phone with and without the battery exception.
 - [x] Publish and verify the signed Android 0.1.18 evaluation APK and checksum in the private repository.
 - [x] Ship offline English and Spanish license terms, privacy information and service disclosures before sign-in and in About.
 - [x] Bundle reviewed third-party notices and copies of the MPL-covered source distributions for offline export.
@@ -17,6 +24,7 @@
 - [ ] Review the final license, sales and refund terms, privacy disclosures, data roles and third-party provenance with counsel.
 - [ ] Establish production signing custody and secure backups with the publisher.
 - [ ] Complete seller verification, tax and payment setup, store data declarations and public privacy policy before sale.
+- [ ] Substantiate the direct alert foreground service and battery exemption request for Google Play review before submission.
 - [ ] Verify a production-signed fresh install and any approved push delivery on a physical Android device.
 - [x] Rename the app to Zurill with a new Android application ID and no migration from previous installations.
 - [x] Use the lynx symbol and custom lowercase Zurill lettering for the app icons, sign-in screen and notifications.
