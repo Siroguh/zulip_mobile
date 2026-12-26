@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.lifecycleScope
 import chat.rill.android.account.SessionModel
 import chat.rill.android.account.AccountPicker
 import chat.rill.android.account.LaunchScreen
@@ -25,13 +27,30 @@ import chat.rill.android.account.AndroidAlerts
 import chat.rill.android.account.SignIn
 import chat.rill.android.account.ShareAccount
 import chat.rill.android.ui.RillTheme
+import chat.rill.android.workspace.DiagramSession
 import chat.rill.android.workspace.LocalAutoplayImages
 import chat.rill.android.workspace.WorkspaceView
+import chat.rill.android.workspace.prepareMerfolk
 import chat.rill.core.Preference
 import chat.rill.core.Setting
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<SessionModel>()
+
+    private companion object {
+        // Once per process, only after the UI starts. A missing native library
+        // must not prevent startup or disable the on-demand fallback.
+        val merfolk = lazy {
+            try { prepareMerfolk() } catch (_: LinkageError) { } catch (_: Exception) { }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!merfolk.isInitialized()) lifecycleScope.launch(Dispatchers.Default) { merfolk.value }
+    }
 
     override fun onUserInteraction() {
         super.onUserInteraction()
@@ -85,6 +104,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val session by model.session.collectAsStateWithLifecycle()
             val counts by model.unreads.state.collectAsStateWithLifecycle()
+            val workspace = session.workspace.takeUnless { session.adding || session.preview != null }
+            LifecycleStartEffect(workspace) {
+                DiagramSession.start(workspace != null)
+                onStopOrDispose { DiagramSession.stop() }
+            }
             LifecycleResumeEffect(session.accounts, session.workspace, session.adding) {
                 val others = if (session.adding || session.demo || session.workspace == null) emptySet()
                     else session.accounts.drop(1).mapTo(mutableSetOf()) { it.id }

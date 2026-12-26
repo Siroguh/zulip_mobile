@@ -178,6 +178,10 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sta
     }
     var positioned by remember(state.jump) { mutableStateOf(target == null && state.jump == 0L) }
     key(state.visit, state.jump) { KeepReadingPosition(list, ids, leading, positioned && !hidden) }
+    val diagrams = if (screen != null) remember(list, state.visit) { mutableStateListOf<TranscriptDiagram>() } else null
+    if (diagrams != null && positioned && !hidden && !searching) {
+        PrepareNearbyDiagrams(state, store, list, diagrams)
+    }
     // LazyColumn retains the offset by message key, provided the new page still
     // contains that row. Track the key independently of automatic read marking.
     LaunchedEffect(list, state.visit, state.newer, positioned, hidden) {
@@ -298,7 +302,7 @@ internal fun ColumnScope.Transcript(state: Workspace, store: WorkspaceStore, sta
                         }
                     }
                     if (!muted || revealed) {
-                        row(message, muted = muted)
+                        CompositionLocalProvider(LocalTranscriptDiagrams provides diagrams) { row(message, muted = muted) }
                         if (!message.collapsed) reminders[message.id]?.forEach { mark ->
                             TextButton({ store.schedule.open(ScheduleKind.Reminders, mark.id) }) {
                                 Text(stringResource(if (mark.failed) R.string.reminder_failed else R.string.reminder_at, timeLabel(mark.at, true)),

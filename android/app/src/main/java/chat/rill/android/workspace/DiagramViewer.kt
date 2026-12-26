@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.view.View
 import android.webkit.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -15,7 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
@@ -31,17 +34,21 @@ private const val maxZoom = 512f
 private const val viewer = "https://rill.invalid/"
 
 /** Keep the same point under the fingers and stop at the edge of the drawing. */
-private class DiagramViewport(drawing: Drawing, val size: IntSize) {
-    private val fit = minOf(size.width.toFloat() / drawing.bitmap.width, size.height.toFloat() / drawing.bitmap.height)
-    private val width = drawing.bitmap.width * fit
-    private val height = drawing.bitmap.height * fit
+internal class DiagramViewport(naturalWidth: Float, naturalHeight: Float, private val size: IntSize) {
+    private val fit = minOf(size.width / naturalWidth, size.height / naturalHeight)
+    private val width = naturalWidth * fit
+    private val height = naturalHeight * fit
     private val center = Offset(size.width / 2f, size.height / 2f)
     var zoom by mutableFloatStateOf(1f)
         private set
     var offset by mutableStateOf(Offset.Zero)
         private set
+    val scale get() = fit * zoom
+    val left get() = center.x - width * zoom / 2 + offset.x
+    val top get() = center.y - height * zoom / 2 + offset.y
 
     fun transform(scale: Float, focus: Offset = center, pan: Offset = Offset.Zero) {
+        if (!scale.isFinite() || !focus.isFinite || !pan.isFinite) return
         val next = (zoom * scale).coerceIn(1f, maxZoom)
         val pivot = focus - center
         val moved = pivot + (offset - pivot) * (next / zoom) + pan
@@ -53,17 +60,26 @@ private class DiagramViewport(drawing: Drawing, val size: IntSize) {
 }
 
 @Composable
-internal fun ColumnScope.DiagramViewer(drawing: Drawing, label: String) = key(drawing) {
+internal fun ColumnScope.DiagramViewer(drawing: Drawing, label: String) = key(drawing.files) {
+    val native = drawing.files.native
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val view = remember(size) { DiagramViewport(drawing, size) }
+    val view = remember(size) {
+        DiagramViewport(native?.width ?: drawing.bitmap.width.toFloat(), native?.height ?: drawing.bitmap.height.toFloat(), size)
+    }
     var ready by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().onSizeChanged { size = it }) {
-        if (!ready || failed) Image(drawing.bitmap, null, Modifier.matchParentSize().graphicsLayer {
+        if (native != null && !failed && view.scale > 0f) Canvas(Modifier.matchParentSize()) {
+            try {
+                native.paintScaled(drawContext.canvas.nativeCanvas, view.scale, left = view.left, top = view.top)
+            } catch (_: RuntimeException) {
+                failed = true // Keep the preview if the hardware canvas cannot replay the scene.
+            }
+        } else if (!ready || failed) Image(drawing.bitmap, null, Modifier.matchParentSize().graphicsLayer {
             scaleX = view.zoom; scaleY = view.zoom
             translationX = view.offset.x; translationY = view.offset.y
         })
-        if (!failed) AndroidView(
+        if (native == null && !failed) AndroidView(
             factory = { context -> vectorView(context, drawing, { ready = true }, { failed = true }) },
             modifier = Modifier.matchParentSize(), onRelease = { it.destroy() },
             update = { web ->

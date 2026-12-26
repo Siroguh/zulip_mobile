@@ -67,6 +67,7 @@ dependencies {
     testImplementation(libs.jna)
     testImplementation(libs.desktop.sodium)
     implementation(project(":core"))
+    implementation(project(":merfolk"))
     debugImplementation(testFixtures(project(":core")))
     implementation(project(":server"))
     debugImplementation(testFixtures(project(":server")))

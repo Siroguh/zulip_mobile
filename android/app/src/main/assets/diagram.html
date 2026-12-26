@@ -2,9 +2,18 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; img-src blob:; base-uri 'none'; form-action 'none'">
 <script type="text/plain" id="worker">
+'use strict';
+// Reuse the compiled code, but scope Pele's parser state, text widths and color
+// caches to one diagram.
+function newPele() {
 /* BUNDLED_PELE */
+  return pele;
+}
+
 self.onmessage = async ({data}) => {
+  let pele;
   try {
+    pele = newPele();
     const {svg, width, height} = pele.render(data.source, {
       links: false, images: false, responsive: false, autoDirection: false,
       maxEdges: 8000, limit: 600000, outputLimit: 25600000, padding: 14,
@@ -17,24 +26,55 @@ self.onmessage = async ({data}) => {
     if (compressed.size > 4000000) throw Error();
     self.postMessage({image, compressed, width, height});
   } catch (e) {
-    self.postMessage({line: e instanceof pele.PeleError && e.code === 'syntax' ? e.line : 0});
+    self.postMessage({line: pele && e instanceof pele.PeleError && e.code === 'syntax' ? e.line : 0});
+  } finally {
+    // Drop the input retained by legacy RegExp statics, even on a syntax error.
+    /^$/.test('');
   }
 };
+
+// Pele appends up to eight series colors to the root style. Remove the declarations
+// and keep only literal colors; never copy CSS expressions into other attributes.
+function takeSeries(style, palette) {
+  let context;
+  return style.replace(/(?:^|;)--pele-(series-[1-8]):([^;]*)/g, (_, key, value) => {
+    value = value.trim();
+    if (/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(value) || /^currentcolor$/i.test(value)) {
+      palette.set(key, value);
+    } else if (value.length <= 200 &&
+        /^(?:[a-z]+|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\([a-z0-9\s.,%#+()/-]*\))$/i.test(value)) {
+      // Use the worker's color parser and its serialization for names and functions.
+      // Invalid assignments leave fillStyle unchanged, so try two starting colors.
+      try {
+        context ??= new OffscreenCanvas(1, 1).getContext('2d');
+        context.fillStyle = '#000';
+        context.fillStyle = value;
+        const color = context.fillStyle;
+        context.fillStyle = '#fff';
+        context.fillStyle = value;
+        if (context.fillStyle === color) palette.set(key, color);
+      } catch {} // No canvas support: retain Pele's fallback.
+    }
+    return '';
+  });
+}
 
 // Some standalone SVG readers ignore CSS variables. Resolve Pele's palette only in
 // presentation attributes: labels and IDs may themselves contain literal var(...).
 function portableSvg(svg, dark) {
-  const overrides = dark ? {
+  const palette = new Map(dark ? Object.entries({
     bg: '#191919', fg: '#eeeeee', line: '#cccccc', muted: '#bbbbbb',
     surface: '#272727', 'surface-alt': '#363636', border: '#999999', accent: '#88bcff',
-  } : {};
+  }) : []);
   const values = new Map();
   const bg = dark ? '#1c1c1c' : '#fafafa';
-  return svg.replace(/<[^>]+>/g, tag => tag.replace(/ (?:style|fill|stroke|font-family|font-weight|color)="[^"]*"/g,
-    attr => attr.replace(/var\(--pele-([\w-]+),([#\w.-]+)\)/g, (_, key, fallback) => overrides[key] ?? fallback)
-      .replace(/--_(\w+):([#\w.-]+);/g, (_, key, value) => { values.set(key, value); return ''; })
-      .replace(/var\(--_(\w+)\)/g, (token, key) => values.get(key) ?? token)))
-    .replace('>', `><rect width="100%" height="100%" fill="${bg}"/>`);
+  return svg.replace(/<[^>]+>/g, (tag, offset) => {
+    if (offset === 0) tag = tag.replace(/ style="([^"]*)"/, (_, style) => ` style="${takeSeries(style, palette)}"`);
+    return tag.replace(/ (?:style|fill|stroke|font-family|font-weight|color|stop-color|flood-color|lighting-color)="[^"]*"/g,
+      attr => attr.replace(/var\(--pele-([\w-]+),([#\w.-]+)\)/g, (_, key, fallback) => palette.get(key) ?? fallback)
+        .replace(/--_(\w+):([#\w.-]+);/g, (_, key, value) => { values.set(key, value); return ''; })
+        .replace(/var\(--_(\w+)\)/g, (token, key) => values.get(key) ?? token));
+  }).replace('>', `><rect width="100%" height="100%" fill="${bg}"/>`);
 }
 </script>
 <script>
@@ -47,39 +87,72 @@ function base64(blob) {
   });
 }
 
-// Only the packaged renderer runs in the worker. Source arrives as data over a private port.
+// Only the packaged renderer runs in the worker. One private reply port per job.
+const script = URL.createObjectURL(new Blob([document.getElementById('worker').textContent], {type:'text/javascript'}));
+let worker, active;
+function fail() {
+  worker?.terminate();
+  worker = null;
+  URL.revokeObjectURL(script);
+  active?.('0');
+}
+
+// Only one job at a time. Reuse the context, resetting its bitmap and state
+// before releasing the reply port, including on failure.
+const canvas = document.createElement('canvas');
+async function preview(data) {
+  // SVG is decoded as an inert image, never inserted into the page.
+  const url = URL.createObjectURL(data.image);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    // Bound the inline preview only. Exports use the full compressed SVG.
+    const factor = Math.min(3, 1200 / Math.max(data.width, data.height), Math.sqrt(850000 / (data.width * data.height)));
+    canvas.height = Math.max(1, Math.floor(data.height * factor));
+    canvas.width = Math.max(1, Math.floor(data.width * factor));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!png || png.size > 6000000) throw Error();
+    return base64(png);
+  } finally {
+    canvas.width = 0;
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function rendered({data}) {
+  URL.revokeObjectURL(script);
+  const finish = active;
+  if (!finish) return;
+  if (!data.image) return finish(String(data.line || 0));
+  try {
+    const files = await Promise.all([preview(data), base64(data.compressed)]);
+    finish(files.join('\n'));
+  } catch { finish('0'); }
+}
+
+try {
+  worker = new Worker(script);
+  worker.onerror = worker.onmessageerror = fail;
+  worker.onmessage = rendered;
+} catch { fail(); }
+
 window.addEventListener('message', event => {
   const port = event.ports[0];
-  const script = URL.createObjectURL(new Blob([document.getElementById('worker').textContent], {type:'text/javascript'}));
-  const worker = new Worker(script);
-  function finish(data) {
-    worker.terminate();
-    URL.revokeObjectURL(script);
-    clearTimeout(timer);
-    port.postMessage(data);
-    port.close();
+  if (!port) return;
+  if (!worker || active) {
+    port.postMessage('0');
+    return port.close();
   }
-  const timer = setTimeout(() => finish('0'), 30000);
-  worker.onerror = () => finish('0');
-  worker.onmessage = async ({data}) => {
-    if (!data.image) return finish(String(data.line || 0));
-    worker.terminate();
-    // SVG is decoded as an inert image, never inserted into the page.
-    const url = URL.createObjectURL(data.image);
-    try {
-      const image = new Image();
-      image.src = url;
-      await image.decode();
-      const factor = Math.min(3, 8192 / Math.max(data.width, data.height), Math.sqrt(6000000 / (data.width * data.height)));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.floor(data.width * factor));
-      canvas.height = Math.max(1, Math.floor(data.height * factor));
-      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-      const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-      if (!png || png.size > 6000000) throw Error();
-      finish(await base64(png) + '\n' + await base64(data.compressed));
-    } catch { finish('0'); } finally { URL.revokeObjectURL(url); }
+  const timer = setTimeout(fail, 30000);
+  active = function finish(data) {
+    if (active !== finish) return;
+    active = null;
+    clearTimeout(timer);
+    try { port.postMessage(data); } finally { port.close(); }
   };
-  worker.postMessage(JSON.parse(event.data));
-}, {once:true});
+  try { worker.postMessage(JSON.parse(event.data)); }
+  catch { fail(); }
+});
 </script>

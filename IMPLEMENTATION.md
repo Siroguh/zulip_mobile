@@ -2,6 +2,20 @@
 
 ## High priority
 
+- [x] Compare complete native Mermaid alternatives on Android independently of Rill, including first paint, scrolling, zoom and exports.
+- [x] Evaluate Botiverse Mermaid Native with Android Compose and vector export in the independent comparison.
+- [x] Evaluate Merfolk with Android Canvas and vector export in the independent comparison.
+- [x] Evaluate Maradona with native Android rendering and vector export in the independent comparison.
+- [x] Use pinned Merfolk for native rendering of every Mermaid diagram, including zoom and vector and PNG exports.
+- [x] Load Pele only when Merfolk fails on a requested diagram, never on launch, account changes or successful native renders.
+- [x] Preserve Mermaid series colors in the drawing and exported SVG and PNG, including custom init palettes.
+- [x] Prepare only Merfolk when the Android app opens, without reading message content.
+- [x] Measure Mermaid rendering and scroll-back latency on Android with ten-point charts and repeated visits.
+- [x] Keep rendered Mermaid diagrams available across scrolling with immediate cache hits and bounded workspace storage.
+- [x] Reuse an isolated local Pele renderer to accelerate new diagrams without changing exports or zoom.
+- [x] Draw screen-sized Mermaid previews quickly and preserve full-resolution PNG sharing from the original vector.
+- [x] Show an immediately drawable preview on long scroll-backs while restoring sharp diagrams from memory.
+- [x] Prepare nearby local diagrams in idle transcript time without loading remote content or delaying visible rows.
 - [x] Check the full direct message history and delete only messages in the confirmed conversation that the administrator may remove.
 - [x] Let administrators clear a direct conversation or topic from its transcript or list while preserving drafts and reconciling deleted messages and alerts.
 - [x] Offer Clear inside a chat and Delete chat in conversation lists with the same destination and permanent deletion warning.

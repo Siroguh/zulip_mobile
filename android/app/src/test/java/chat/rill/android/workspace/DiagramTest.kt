@@ -11,8 +11,8 @@ class DiagramTest {
     @Test fun `bundled worker accepts the expanded limits and keeps remote resources disabled`() {
         val page = File("src/main/assets/diagram.html").readText()
         val options = page.substringAfter("pele.render(").substringBefore("});")
-        assertEquals(600_000, Pele.MAX_SOURCE)
-        for (option in listOf("limit: ${Pele.MAX_SOURCE}", "maxEdges: 8000", "outputLimit: 25600000",
+        assertEquals(600_000, Diagrams.MAX_SOURCE)
+        for (option in listOf("limit: ${Diagrams.MAX_SOURCE}", "maxEdges: 8000", "outputLimit: 25600000",
             "links: false", "images: false", "responsive: false", "autoDirection: false")) {
             assertTrue(option, options.contains(option))
         }

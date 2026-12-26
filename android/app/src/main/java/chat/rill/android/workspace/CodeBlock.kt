@@ -110,8 +110,12 @@ internal fun CodeBlock(block: Block.Code) {
     var diagram by rememberSaveable(block) { mutableStateOf(block.showDiagram) }
     // Both the transcript and a long message's own scroll area can clip a block.
     var visible by remember { mutableStateOf(false) }
-    val viewport = if (block.pagedSource) Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty } else Modifier
-    val rendered = if (diagram) rememberDiagram(block, visible) else null
+    val viewport = if (block.pagedSource) remember {
+        Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }
+    } else Modifier
+    TrackTranscriptDiagram(block, visible, diagram)
+    val preview = if (diagram) rememberDiagram(block, visible) else null
+    val rendered = preview?.ready
     val label = if (block.mermaid) stringResource(R.string.mermaid) else block.language.ifBlank { stringResource(R.string.code) }
     val showText = !diagram || rendered != null && rendered.drawing == null
     Column(viewport.fillMaxWidth().background(colors.surfaceContainer, control).border(1.dp, colors.outlineVariant, control)) {
@@ -132,6 +136,6 @@ internal fun CodeBlock(block: Block.Code) {
         }
         HorizontalDivider(color = colors.outlineVariant)
         val source = @Composable { CodeSource(block, wrap, visible) }
-        if (diagram) Diagram(block, rendered, visible, source) else source()
+        if (preview != null) Diagram(block, preview, source) else source()
     }
 }

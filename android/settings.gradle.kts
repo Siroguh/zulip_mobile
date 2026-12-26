@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Rill"
-include(":app", ":core", ":server")
+include(":app", ":core", ":server", ":merfolk")

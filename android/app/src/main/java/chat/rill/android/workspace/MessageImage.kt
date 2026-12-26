@@ -17,7 +17,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
@@ -31,7 +33,7 @@ internal open class CachedImage(val bitmap: ImageBitmap) {
     open val bytes get() = bitmap.width * bitmap.height * 4
 }
 
-internal class ThumbnailCache(downloads: Downloads? = null, directory: File? = null) {
+internal class ThumbnailCache(downloads: Downloads? = null, directory: File? = null) : RememberObserver, DefaultLifecycleObserver {
     private val cache = object : LruCache<String, CachedImage>(8 * 1024 * 1024) {
         // Even a message full of tiny icons can retain at most 64 uploads here.
         override fun sizeOf(key: String, value: CachedImage) =
@@ -53,7 +55,25 @@ internal class ThumbnailCache(downloads: Downloads? = null, directory: File? = n
             image is UploadImage && path.substringBeforeLast('/') == directory
         }?.value?.bitmap
     }
-    fun diagram(key: String) = cache.get(key) as? Drawing
+    val diagrams = DiagramCache(reduce = Diagrams::compact)
+    private var lifecycle: Lifecycle? = null
+
+    // A render can outlive a row, but never the foreground workspace that requested it.
+    fun observeDiagrams(owner: Lifecycle) {
+        if (lifecycle === owner) return
+        lifecycle?.removeObserver(this)
+        lifecycle = owner
+        owner.addObserver(this)
+    }
+    override fun onStop(owner: LifecycleOwner) = diagrams.stop()
+    override fun onRemembered() = Unit
+    override fun onAbandoned() = onForgotten()
+    override fun onForgotten() {
+        lifecycle?.removeObserver(this)
+        lifecycle = null
+        diagrams.close()
+    }
+
     fun equation(key: String) = cache.get(key) as? Typeset
     fun put(key: String, bitmap: ImageBitmap) = put(key, CachedImage(bitmap))
     fun put(key: String, image: CachedImage) {

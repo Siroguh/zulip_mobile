@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -18,43 +19,72 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
+import androidx.lifecycle.repeatOnLifecycle
 import chat.rill.android.R
 import chat.rill.android.ui.*
 import chat.rill.core.Block
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+internal class DiagramPreview(val ready: DiagramResult? = null, val showProgress: Boolean = false)
 
 @Composable
-internal fun rememberDiagram(block: Block.Code, visible: Boolean): DiagramResult? {
-    val active = visible && LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
-    val context = LocalContext.current
+internal fun rememberDiagram(block: Block.Code, visible: Boolean): DiagramPreview {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val context = LocalContext.current.applicationContext
     val cache = LocalThumbnails.current
     val dark = palette.surfaceContainer.luminance() < .5f
-    var result by remember(block.text, dark, cache) { mutableStateOf<DiagramResult?>(null) }
-    LaunchedEffect(block.text, dark, cache, active) {
-        if (!active) {
-            // Only the bounded thumbnail cache may retain a drawing off screen. Keep errors
-            // so that scrolling past invalid source doesn't retry it or collapse the block.
-            if (result?.drawing != null) result = null
-        } else if (result == null) {
-            delay(100) // Skip diagrams passing through the viewport during a fling.
-            result = Pele.render(context, block.text, dark, cache)
+    val key = remember(block.text, dark) { DiagramKey(block.text, dark) }
+    var error by remember(cache, key) { mutableStateOf<DiagramResult?>(null) }
+    if (error != null || !lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)) return DiagramPreview(error)
+
+    // Prefetched rows haven't reported their bounds yet. Observe the cache directly
+    // until placement; only visible rows keep their own reference across eviction.
+    fun cached() = DiagramPreview(cache.diagrams.cached(key)?.let { DiagramResult(it) })
+    if (!visible) return cached()
+    var preview by remember(cache, key) { mutableStateOf(cached()) }
+    val drawing = preview.ready?.drawing
+    if (drawing == null || drawing.reduced) LaunchedEffect(cache, key, lifecycle) {
+        cache.observeDiagrams(lifecycle)
+        // A stop/start can cancel the render between two compositions. Observe both
+        // events directly and resume only an interrupted attempt, never a failure.
+        var completed = false
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (completed) return@repeatOnLifecycle
+            val cold = drawing == null && key.source.length <= Diagrams.MAX_SOURCE && cache.diagrams.needsRender(key)
+            val indicator = if (cold) launch {
+                delay(220)
+                preview = DiagramPreview(showProgress = true)
+            } else null
+            try {
+                val ready = Diagrams.render(context, key.source, key.dark, cache)
+                completed = true
+                if (ready.drawing != null) preview = DiagramPreview(ready)
+                else if (drawing == null) error = ready // Keep a usable preview if sharpening failed.
+            } finally {
+                indicator?.cancel()
+                if (preview.showProgress) preview = DiagramPreview()
+            }
         }
     }
-    return result
+    return preview
 }
 
 @Composable
-internal fun Diagram(block: Block.Code, ready: DiagramResult?, visible: Boolean, fallback: @Composable () -> Unit) {
+internal fun Diagram(block: Block.Code, preview: DiagramPreview, fallback: @Composable () -> Unit) {
+    val ready = preview.ready
     val drawing = ready?.drawing
     val density = LocalDensity.current
-    var height by remember(block) { mutableStateOf(96.dp) }
+    // Keep only the measured dp height across lazy-row recycling, including when
+    // the bitmap was evicted and its compressed preview is still being decoded.
+    var height by rememberSaveable(block) { mutableFloatStateOf(0f) }
     when {
-        ready == null -> Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
-            if (visible) CircularProgressIndicator(Modifier.size(24.dp))
+        ready == null -> Box(Modifier.fillMaxWidth().height(if (height > 0) height.dp else 96.dp), contentAlignment = Alignment.Center) {
+            if (preview.showProgress) CircularProgressIndicator(Modifier.size(24.dp))
         }
         drawing == null -> {
             val error = when {
-                block.text.length > Pele.MAX_SOURCE -> stringResource(R.string.diagram_too_large, Pele.MAX_SOURCE)
+                block.text.length > Diagrams.MAX_SOURCE -> stringResource(R.string.diagram_too_large, Diagrams.MAX_SOURCE)
                 ready.line > 0 -> stringResource(R.string.diagram_line, ready.line)
                 else -> stringResource(R.string.diagram_error)
             }
@@ -62,13 +92,15 @@ internal fun Diagram(block: Block.Code, ready: DiagramResult?, visible: Boolean,
             fallback()
         }
         else -> {
-            var open by remember(block) { mutableStateOf(false) }
+            // Opening a compact preview must not reset the SVG viewer when the sharp bitmap arrives.
+            var open by remember(block, drawing.files) { mutableStateOf<Drawing?>(null) }
             val label = stringResource(R.string.mermaid_diagram)
             val expand = stringResource(R.string.expand_diagram)
             Image(drawing.bitmap, label, Modifier.fillMaxWidth().heightIn(min = 60.dp, max = 340.dp)
-                .onSizeChanged { height = with(density) { it.height.toDp() } }
-                .clickable(onClickLabel = expand) { open = true }.padding(4.dp))
-            if (open) ExpandedDiagram(drawing, block.text, label) { open = false }
+                .then(if (drawing.reduced && height > 0) Modifier.height(height.dp) else Modifier)
+                .onSizeChanged { height = with(density) { it.height.toDp().value } }
+                .clickable(onClickLabel = expand) { open = drawing }.padding(4.dp))
+            open?.let { ExpandedDiagram(it, block.text, label) { open = null } }
         }
     }
 }

@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ofXen+JpHGNQEniN3ZmvVcacVuSIC+fLitwaV5hUrsQ='; img-src https://diagram-png.rill.invalid/diagram.svg; base-uri 'none'; form-action 'none'">
+<img src="diagram.svg" alt="">
+<script>
+window.addEventListener('message', async event => {
+  const port = event.ports[0];
+  if (!port) return;
+  let reply = '';
+  try {
+    const [width, height] = event.data.split(' ').map(Number);
+    if (![width, height].every(n => Number.isInteger(n) && n > 0 && n <= 8192) || width * height > 6000000) throw Error();
+    const image = document.images[0];
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d').drawImage(image, 0, 0, width, height);
+    const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    canvas.width = 0;
+    if (!png || png.size > 6000000) throw Error();
+    reply = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+      reader.onerror = reject;
+      reader.readAsDataURL(png);
+    });
+  } catch { reply = ''; }
+  try { port.postMessage(reply); } finally { port.close(); }
+}, {once: true});
+</script>
