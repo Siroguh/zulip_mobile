@@ -43,7 +43,19 @@ Push a branch such as `release/v0.1.1` to build on Tangled before tagging. Both 
 
 Debug builds and releases without publisher details carry an evaluation notice in all eight documents. For an unsigned commercial candidate, set `ZURILL_PUBLISHER` to an absolute path outside the repository and run `scripts/release.sh v0.1.18 -PzurillPublisher="$ZURILL_PUBLISHER"`. Use UTF-8, one literal `key=value` per line. Supply `seller`, `rightsHolder`, `country`, `address`, `registration` (applicable public tax and registration information), `supportEmail`, `privacyEmail` and `privacyUrl` (public HTTPS, without credentials or a query string). All eight values are **public inside the APK**. Keep signing details and private records separate. `scripts/CheckPublisher.java` checks the complete English and Spanish documents against the publisher file before signing. It cannot verify identities, approvals or the contents of the public website.
 
-Sign the unsigned APK with Build Tools `apksigner sign` using the local keystore. Verify the signed package with `apksigner verify --print-certs` and test a fresh installation on a device. Generate the checksum from the signed file with `sha256sum "Zurill-$version.apk" > "Zurill-$version.apk.sha256"`, where `version` is the version number without the `v` prefix. Attach both files under **Tags → version → Artifacts**. Each file must fit within 50 MiB.
+### Signing a reviewed APK
+
+The signing custodian runs `scripts/sign-release.sh v0.1.18` on Linux with JDK 17, Build Tools 36.0.0, Bash, GNU coreutils and Python 3.9+. Use absolute paths outside the checkout. No input may be writable by group or others. Set the following environment variables locally:
+
+- `ZURILL_PUBLISHER`: the reviewed `.properties` file used to build the APK.
+- `ZURILL_APPROVAL`: the release-specific authorization record described below.
+- `ZURILL_KEYSTORE` and `ZURILL_KEY_ALIAS`: the publisher’s dedicated signing keystore and alias. The alias starts with a letter or digit and may also contain dots, underscores or hyphens. Keep a recoverable, access-controlled backup; losing the key can prevent updates.
+- `ZURILL_STORE_PASSWORD_FILE` and, if different, `ZURILL_KEY_PASSWORD_FILE`: private, single-line password files. Use owner-only permissions for these files and the keystore. Keep secrets out of arguments, Gradle properties and CI logs.
+- `ZURILL_OUTPUT_DIR`: an existing directory owned by the custodian with mode `0700`.
+
+The approval record is ASCII, one `key=value` per line with LF endings and no comments or blank lines. Set `tag` to the exact version including `v`. Supply `ownershipRef`, `trademarkRef`, `distributionRef`, `hostedServicesRef`, `privacyRef`, `termsRef`, `taxStoreRef` and `signingCustodyRef`. Each value identifies a written decision on file (3–200 characters, starting with a letter or digit, containing both, with `._:/-` also allowed). Verify the scope and authenticity of each decision separately. Include `publisherSha256`, `unsignedApkSha256` and `certificateSha256` as 64 lowercase hex characters each. Hash the raw publisher file, reviewed `app-release-unsigned.apk` and the approved DER signing certificate, respectively.
+
+The script checks those hashes, the app ID, version, R8 mapping, release contents, publisher documents, alignment and signing identity. It refuses debug signing and existing output tags. After signing, it verifies the signature and writes the APK and `.apk.sha256` together under `$ZURILL_OUTPUT_DIR/v0.1.18/artifacts/`. Keep the sibling `private/` directory confidential. Test a fresh installation on the target device before an authorized upload. The script never uploads, tags or publishes anything.
 
 ## First run
 

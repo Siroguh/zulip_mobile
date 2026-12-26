@@ -6,7 +6,7 @@
 - [x] Bundle reviewed third-party notices and copies of the MPL-covered source distributions for offline export.
 - [x] Audit resolved Android dependencies and reject unreviewed changes and missing notices in release builds.
 - [x] Keep unapproved Firebase projects and third-party GIF searches out of the commercial client.
-- [-] Protect signing material and verify production APK signatures, identity and contents before distribution.
+- [x] Protect signing material and verify production APK signatures, identity and contents before distribution.
 - [x] Prepare one-time purchase terms and keep public seller configuration outside the repository.
 - [ ] Confirm the seller, rights holder, jurisdictions, storefront and public contact details.
 - [ ] Document ownership of contributions, employment rights, assignments and AI provider terms with the rights holder.

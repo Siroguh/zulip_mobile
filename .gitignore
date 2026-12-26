@@ -5,3 +5,15 @@
 /app/build/
 /local.properties
 .DS_Store
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pk8
+*.key
+*.pem
+*.idsig
+google-services.json
+zurill-publisher.properties
+key.properties
+signing.properties
