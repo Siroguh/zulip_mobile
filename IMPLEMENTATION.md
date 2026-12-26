@@ -16,7 +16,7 @@
 - [x] Explain connection and check failures in English and Spanish and allow a safe manual retry.
 - [x] Document direct alert recovery and prepare Android 0.1.20 release notes.
 - [x] Verify Android 0.1.20 delivery, screen-off recovery, empty recovery replies, throttling, pause, Stop and periodic fallback on the Pixel 8 Android 15 emulator.
-- [-] Verify the Android 0.1.19 upgrade and publish the signed 0.1.20 private evaluation APK and checksum.
+- [x] Verify the upgrade from Android 0.1.19 and confirm the signed 0.1.20 evaluation APK and checksum downloaded from private Tangled match the originals.
 - [x] Listen for Zulip message changes through a lightweight, cancellable event queue for direct alerts.
 - [x] Run direct alerts in an opt-in Android foreground service with a silent status, Stop action, reconnects and periodic fallback.
 - [x] Add bilingual direct alert controls and an optional Android battery optimization exemption request.
