@@ -5025,6 +5025,54 @@ class WorkspaceTest {
         browser.apply(setOf(Change.Disconnected)); assertFalse(browser.index.value.available)
     }
 
+    @Test fun `view pins reopen with their own account and demo pins end at sign out`() = runTest {
+        val accounts = Workspaces(backgroundScope)
+        val client = Client()
+        val scope = Screen.Home(Tab.Recent).pinScope()
+        val pin = ViewPin(channel.id, first.topic)
+        var saved = emptyMap<String, List<ViewPin>>()
+        fun open() = accounts.open("one", client, pins = ViewPinStorage(saved) { saved = it }).viewPins
+        val pins = open()
+        pins.toggle(scope, pin)
+        pins.flush()
+        val demo = accounts.open("demo", client).viewPins
+        assertTrue(demo.state.value.pins(scope).isEmpty())
+        demo.toggle(scope, ViewPin(channel.id))
+        accounts.remove(WorkspaceId("demo", client.me.id))
+        assertTrue(accounts.open("demo", client).viewPins.state.value.pins(scope).isEmpty())
+        accounts.remove(WorkspaceId("one", client.me.id))
+        assertEquals(listOf(pin), open().state.value.pins(scope))
+    }
+
+    @Test fun `pin picker shares cached topics and rejects a channel left during lookup`() = runTest {
+        val source = Client()
+        val studio = Channel(13, "studio", private = true)
+        val topics = listOf(Topic("Inbox", 9), Topic("", 8))
+        val requests = mutableListOf<Channel>()
+        val client = object : ChatClient by source {
+            override suspend fun topics(channel: Channel): List<Topic> {
+                requests.add(channel)
+                delay(100)
+                return topics
+            }
+        }
+        val store = WorkspaceStore(client, this)
+        val live = store.startRefreshing(); runCurrent()
+        source.updates.emit(setOf(Change.Registered, Change.Subscriptions(listOf(Subscription(channel), Subscription(studio)))))
+        advanceUntilIdle()
+        suspend fun problem(channel: Channel) = try { store.pinTopics(channel); null } catch (e: ChatFailure) { e.problem }
+        assertEquals(Problem.Unsubscribed, problem(studio.copy(name = "old name")))
+        assertEquals(topics, store.pinTopics(channel))
+        assertEquals(topics, store.pinTopics(channel))
+        assertEquals(listOf(channel), requests)
+        val pending = async { problem(studio) }
+        runCurrent()
+        source.updates.emit(setOf(Change.Subscriptions(listOf(Subscription(channel)))))
+        assertEquals(Problem.Unsubscribed, pending.await())
+        assertEquals(listOf(channel, studio), requests)
+        live.cancelAndJoin()
+    }
+
     @Test fun `conversation search combines joined channels older topics and exact DMs without paging messages`() = runTest {
         val source = Client()
         val history = mutableListOf<Feed>()

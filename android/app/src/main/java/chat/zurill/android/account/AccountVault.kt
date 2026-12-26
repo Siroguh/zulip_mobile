@@ -96,6 +96,7 @@ internal class AccountVault(private val context: Context) {
         val push = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("push:$it") }
         val writers = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("writer:$it") }
         val places = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("place:$it") }
+        val pins = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("view-pins:$it") }
         val zones = accounts.mapNotNull { it.slot }.map { byteArrayPreferencesKey("zone-dismissal:$it") }
         context.session.edit { data ->
             data[encrypted] = sealed
@@ -110,6 +111,7 @@ internal class AccountVault(private val context: Context) {
             data.asMap().keys.filter { it.name.startsWith("push:") && it !in push }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("writer:") && it !in writers }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("place:") && it !in places }.forEach { data.remove(it) }
+            data.asMap().keys.filter { it.name.startsWith("view-pins:") && it !in pins }.forEach { data.remove(it) }
             data.asMap().keys.filter { it.name.startsWith("zone-dismissal:") && it !in zones }.forEach { data.remove(it) }
             active.forEach { if (!data.contains(it)) data[it] = byteArrayOf() }
         }
@@ -183,6 +185,21 @@ internal class AccountVault(private val context: Context) {
                 val pair = JSONArray().put(dismissed.profile.id).put(dismissed.device.id)
                 val bytes = seal(keyStore().getKey(ALIAS, null) as SecretKey, pair.toString().toByteArray(), binding)
                 context.session.edit { if (it.contains(active)) it[slot] = bytes }
+                Unit
+            }
+        }
+    }
+
+    suspend fun viewPins(entry: StoredAccount): ViewPinStorage = withContext(Dispatchers.IO) {
+        val records = ViewPinRecords(requireNotNull(entry.slot), requireNotNull(entry.id)) {
+            keyStore().getKey(ALIAS, null) as SecretKey
+        }
+        val data = context.session.data.first()
+        val initial = try { records.read(data) } catch (_: Exception) { null }
+        ViewPinStorage(initial) { views ->
+            withContext(Dispatchers.IO) {
+                val value = records.encode(views)
+                context.session.edit { records.write(it, value) }
                 Unit
             }
         }

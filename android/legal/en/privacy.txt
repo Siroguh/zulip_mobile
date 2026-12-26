@@ -26,6 +26,8 @@ What stays on the device
 
 Zurill encrypts local drafts and the last position for each account, including search text and filters. These can survive a restart even with offline reading off. Drafts remain until sent, scheduled, removed or cleared at sign-out. The app also uses memory and temporary files for previews and transfers. Device preferences such as language and appearance can persist across accounts.
 
+When you pin a channel or topic in a particular view, Zurill encrypts the view and channel IDs and any topic name on this device. These shortcuts don’t sync with Zulip. Unpinning deletes the shortcut from that view. Signing out deletes all such shortcuts for that account.
+
 If you enable Offline messages, the encrypted copy may include direct messages, private channels and files you select. It is readable for 24 hours after each refresh. An active account can refresh it automatically. While offline, you may still see deleted messages or material you can no longer access online. Turn off and delete the copy to remove it. Expiry and removal leave local drafts intact.
 
 Signing out removes that account’s local data, including its saved key, drafts, offline copy and alerts. It does not revoke the key or delete server data. Even deactivating a Zulip account leaves messages and files on the server. Replace an exposed key through your account settings.

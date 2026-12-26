@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="view_pins_title">Fijados en esta vista</string>
+    <string name="view_pins_help">Fija canales y temas para acceder a ellos rápidamente. Estos accesos directos solo aparecen en esta vista en este dispositivo.</string>
+    <string name="view_pins_add">Añadir acceso directo</string>
+    <string name="view_pins_choose">Fija un canal o elige Temas para buscar un tema.</string>
+    <string name="view_pins_pin">Fijar %1$s en esta vista</string>
+    <string name="view_pins_unpin">Desfijar %1$s de esta vista</string>
+    <string name="view_pins_topics">Temas de #%1$s</string>
+    <string name="view_pins_unavailable">Acceso no disponible %1$d</string>
+    <string name="view_pins_waiting">No se pudo verificar el acceso al canal. Actualiza el espacio de trabajo e inténtalo de nuevo.</string>
+    <string name="view_pins_no_channels">Únete a un canal para fijarlo o fijar uno de sus temas.</string>
+    <string name="view_pins_no_topics">Este canal no tiene temas.</string>
+</resources>

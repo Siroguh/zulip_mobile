@@ -95,6 +95,7 @@ data class Workspace(
     val starring: Boolean = false,
     val problem: Problem? = null,
     val reactivatedChannels: Set<Long> = emptySet(),
+    val subscriptionsStale: Boolean = false,
 ) {
     val policies get() = topicSettings.policies
     internal fun withChannelPrivacy(): Workspace {
@@ -232,7 +233,7 @@ sealed interface Action {
 class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, val reading: DeviceReading = DeviceReading(scope),
                      storage: DraftStorage? = null, offlineStorage: OfflineStorage? = null, keyStorage: KeyStorage? = null,
                      writerStorage: WriterStorage? = null, feedStorage: FeedStorage? = null, zoneStorage: ZoneDismissalStorage? = null,
-                     private val clearAlerts: (AlertRemoval) -> Unit = {}) {
+                     pinStorage: ViewPinStorage? = null, private val clearAlerts: (AlertRemoval) -> Unit = {}) {
     val writer = writerStorage?.let { MessageWriter(scope, it) }
     private var inserting: WritingRequest? = null
 
@@ -288,7 +289,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
             publish()
         }
     private fun publish() {
-        mutable.value = outbox.display(pending.display(current))
+        val visible = outbox.display(pending.display(current))
+        mutable.value = if (subscriptionsStale) visible.copy(subscriptionsStale = true) else visible
         conversationSearch.sync()
         lookup.checkMedia()
     }
@@ -632,6 +634,23 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
     val profiles = Profiles(client, scope, cache, users, guests) { current.mutedUsers.takeIf { current.mutesLoaded } }
     val groups = UserGroups(client, scope, cache, ::channelPermissionsChanged) { current.mutedUsers }
     val views = NavigationViews(client, scope)
+    val viewPins = ViewPins(scope, pinStorage)
+
+    suspend fun pinTopics(channel: Channel): List<Topic> {
+        fun checkSubscription() {
+            scope.ensureActive()
+            if (subscriptionsStale || current.subscriptions[channel.id]?.channel != channel) throw ChatFailure(Problem.Unsubscribed)
+        }
+        checkSubscription()
+        // A subscription change invalidates the cache. Don't retry a stale request for a channel we may have left.
+        val topics = try { cache.lookupTopics(channel, client, retry = false) } catch (e: ChatFailure) {
+            checkSubscription()
+            throw e
+        }
+        checkSubscription()
+        return topics
+    }
+
     val folders = ChannelFolders(client, scope)
     val defaults = DefaultChannels(client, scope)
     val invitations = Invitations(client, scope)
@@ -953,8 +972,8 @@ class WorkspaceStore(val client: ChatClient, private val scope: CoroutineScope, 
 
     private fun channelPermissionsChanged() {
         channelsChanged()
-        current = current.copy(permissionVersion = current.permissionVersion + 1)
         subscriptionsStale = true
+        current = current.copy(permissionVersion = current.permissionVersion + 1)
         postingCheck = PostingCheck(client)
         checkPosting()
         if (current.screen == Screen.Home(Tab.Channels)) load(silent = true)

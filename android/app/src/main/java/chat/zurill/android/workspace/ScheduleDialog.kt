@@ -175,14 +175,27 @@ internal fun ScheduleDialog(store: WorkspaceStore, workspace: Workspace) {
         state.kind == ScheduleKind.Messages -> R.string.send_later
         else -> R.string.remind_me
     }
+    val pins = if (editing == null && confirmed == null && !state.busy && !state.reclaiming) {
+        val view = if (state.kind == ScheduleKind.Messages) BuiltInView.Scheduled else BuiltInView.Reminders
+        LocalViewPins.current?.forList(view, {
+            deleting == null && reclaiming == null && schedule.state.value?.let {
+                it.kind == state.kind && it.editing == null && it.confirmed == null && !it.busy && !it.reclaiming
+            } == true
+        }, schedule::close)
+    } else null
     AlertDialog(onDismissRequest = schedule::back, containerColor = palette.surface,
         title = { Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(title), Modifier.weight(1f), style = type.titleLarge)
+            if (pins != null) ListPinButton(pins, store, workspace)
             if (editing == null && confirmed == null && !state.busy && state.problem == null)
                 Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), schedule::refresh)
         } },
         text = { Column(if (confirmed != null) Modifier.verticalScroll(rememberScrollState()) else Modifier,
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (pins != null) {
+                ViewPinProblem(pins)
+                ViewPinShortcuts(pins)
+            }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (state.noteIgnored) Text(stringResource(R.string.note_ignored), style = type.bodyMedium, color = palette.error)
             state.notice?.let { notice ->

@@ -15,11 +15,11 @@ class Workspaces(private val parent: CoroutineScope, private val reading: Device
 
     fun open(origin: String, client: ChatClient, storage: DraftStorage? = null, offline: OfflineStorage? = null,
              writer: WriterStorage? = null, feed: FeedStorage? = null, zones: ZoneDismissalStorage? = null,
-             clearAlerts: (AlertRemoval) -> Unit = {}): WorkspaceStore {
+             pins: ViewPinStorage? = null, clearAlerts: (AlertRemoval) -> Unit = {}): WorkspaceStore {
         val id = WorkspaceId(origin, client.me.id)
         return entries.getOrPut(id) {
             val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext.job))
-            Entry(scope, WorkspaceStore(client, scope, reading, storage, offline, keys, writer, feed, zones, clearAlerts))
+            Entry(scope, WorkspaceStore(client, scope, reading, storage, offline, keys, writer, feed, zones, pins, clearAlerts))
         }.store
     }
 

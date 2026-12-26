@@ -60,7 +60,8 @@ internal fun policyTime(rules: MessagePolicy, timestamp: Long): Long {
 }
 
 @Composable
-internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Boolean, dispatch: (Action) -> Unit, report: (() -> Unit)?,
+internal fun MessageMenu(message: Message, me: Person, subscribed: Boolean, inFeed: Boolean, busy: Boolean,
+                         dispatch: (Action) -> Unit, report: (() -> Unit)?,
                          canHideLinkPreviews: Boolean, rules: MessagePolicy, version: Long, checkAccess: suspend (Message) -> MessageAccess,
                          reply: ((Reply) -> Unit)?, unreadFrom: (() -> Unit)?, context: () -> Unit,
                          popup: MessagePopup?, show: (MessagePopup?) -> Unit) {
@@ -134,6 +135,8 @@ internal fun MessageMenu(message: Message, me: Person, inFeed: Boolean, busy: Bo
             }
             if (inFeed) item(R.string.open_link) { show(null); dispatch(Action.Open(message.conversation, message.id)) }
             if (reply != null) item(R.string.view_in_context) { show(null); context() }
+            val thread = message.conversation as? Conversation.Thread
+            if (subscribed && thread != null) ViewPinMenuItems(thread.channel, thread.topic, enabled = !busy) { show(null) }
             if (!message.conversation.mutedDirect(LocalMutedUsers.current)) item(R.string.quote) { inspect(Detail.Quote) }
             if (!message.collapsed && message.sender.id !in LocalMutedUsers.current && !message.conversation.mutedDirect(LocalMutedUsers.current)) {
                 item(R.string.forward_message) { show(null); dispatch(Action.SelectMessages(message.id, forward = true)) }

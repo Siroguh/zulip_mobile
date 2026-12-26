@@ -38,7 +38,8 @@ internal fun TopicChoices(chat: Conversation.Thread, state: Workspace, level: In
 internal fun TopicOptions(chat: Conversation.Thread, state: Workspace, level: Int, dispatch: (Action) -> Unit,
                           anchor: Long?, menu: Boolean, show: (Boolean) -> Unit,
                           range: (@Composable (close: () -> Unit) -> Unit)? = null) {
-    val configurable = level >= 134 && (chat.topic.isNotEmpty() || level >= 334) && state.subscriptions[chat.channel.id]?.channel == chat.channel
+    val subscribed = state.subscriptions[chat.channel.id]?.channel == chat.channel
+    val configurable = subscribed && level >= 134 && (chat.topic.isNotEmpty() || level >= 334)
     val before = state.topicSettings.entries[chat.key]
     val connections = topicConnections(chat, state, menu)
     Box {
@@ -47,6 +48,7 @@ internal fun TopicOptions(chat: Conversation.Thread, state: Workspace, level: In
             CopyLinkItem(Screen.Thread(chat), anchor) { show(false) }
             if (connections != null) DropdownMenuItem(text = { Text(stringResource(R.string.view_links)) },
                 onClick = { show(false); connections() })
+            if (subscribed) ViewPinMenuItems(chat.channel, chat.topic) { show(false) }
             if (configurable) TopicChoices(chat, state, level) { value ->
                 show(false)
                 dispatch(Action.SetVisibility(value, chat, before))

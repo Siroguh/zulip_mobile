@@ -44,6 +44,7 @@ import chat.zurill.android.ui.*
 import chat.zurill.core.*
 
 internal val LocalSavedFeatures = compositionLocalOf { SavedFeatures(0) }
+internal val LocalViewPins = compositionLocalOf<ViewPinActions?> { null }
 internal val LocalWebsite = staticCompositionLocalOf<(String) -> Boolean> { error("No workspace") }
 
 @Composable
@@ -68,6 +69,11 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
         return
     }
     val state by store.state.collectAsStateWithLifecycle()
+    val pins by store.viewPins.state.collectAsStateWithLifecycle()
+    val disconnected by store.disconnected.collectAsStateWithLifecycle()
+    val scope = remember(state.screen) { state.screen.pinScope() }
+    val joined = state.pinSubscriptions(disconnected)
+    val pinActions = remember(store, state.visit, scope, joined, pins) { ViewPinActions(store, state.visit, scope, joined, pins) }
     val emoji by store.emoji.catalog.collectAsStateWithLifecycle()
     val linkifiers by store.composer.linkifiers.collectAsStateWithLifecycle()
     val preferences by store.preferences.state.collectAsStateWithLifecycle()
@@ -79,6 +85,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
         { url: String -> runCatching { context.openBrowser(url, store.reading.state.value.options?.inAppBrowser == true) }.isSuccess }
     }
     CompositionLocalProvider(LocalMutedUsers provides state.mutedUsers, LocalDownloads provides store.downloads,
+        LocalViewPins provides pinActions,
         LocalGuestDirectory provides store.guests, LocalGuestLabels provides guestLabels,
         LocalAccountKinds provides guests.value.accountKinds,
         LocalWebsite provides website,
@@ -99,7 +106,7 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
         LocalSmallImages provides remember(store) { store.downloads.workspacePictures() },
         LocalThumbnails provides remember(store) { ThumbnailCache(store.downloads, context.cacheDir) },
         LocalProfiles provides store.profiles, LocalUserGroups provides store.groups, LocalConversationLinks provides store.links) {
-        WorkspaceContent(store, session, state, preferences, pause, unreadElsewhere, switchAccount, signOut, signInAgain) { reconnect++ }
+        WorkspaceContent(store, session, state, preferences, pinActions, disconnected, pause, unreadElsewhere, switchAccount, signOut, signInAgain) { reconnect++ }
         ConversationSearchDialog(store.conversationSearch)
         BroadcastDialog(store.broadcasts)
         ConversationLinkDialog(store.links)
@@ -120,10 +127,10 @@ fun WorkspaceView(store: WorkspaceStore, session: Session, pause: AlertPause, un
 }
 
 @Composable
-private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Workspace, preferences: PreferenceState, pause: AlertPause,
+private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Workspace, preferences: PreferenceState,
+                             pins: ViewPinActions, disconnected: Boolean, pause: AlertPause,
                              unreadElsewhere: Boolean, switchAccount: () -> Unit, signOut: () -> Unit, signInAgain: () -> Unit,
                              reconnect: () -> Unit) {
-    val disconnected by store.disconnected.collectAsStateWithLifecycle()
     val dispatch = store::dispatch
     val refresh = {
         if (disconnected) reconnect()
@@ -206,9 +213,15 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         if (channels) dispatch(Action.FilterChannels(state.channelFilter.copy(query = value?.text.orEmpty())))
     }
     val filtering = filter != null && screen != Screen.Directory
-    val compactSearch = filtering && state.feed != null && with(LocalDensity.current) {
+    val compactKeyboard = with(LocalDensity.current) {
         val keyboard = WindowInsets.ime.getBottom(this)
         keyboard > 0 && LocalWindowInfo.current.containerSize.height - keyboard < 320.dp.roundToPx()
+    }
+    val compactSearch = filtering && state.feed != null && compactKeyboard
+    var managingPins by remember(store, state.visit, pins.scope) { mutableStateOf(false) }
+    fun managePins() {
+        store.interaction()
+        managingPins = true
     }
     val canReply = screen is Screen.Thread && !filtering && state.mutesLoaded && !screen.chat.mutedDirect(state.mutedUsers)
     LaunchedEffect(focusVisit, state.visit) {
@@ -292,8 +305,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().fileDrop(store, state.visit, canDrop,
         choose = screen !is Screen.Thread || filtering || page != null)) {
         if (page != null) LookupHeader(page, store, state, preferences.featureLevel)
-        else if (!compactSearch) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically) {
+        else if (!compactSearch) WorkspaceToolbar(state.visit, title = {
             if (screen is Screen.Home) {
                 Box {
                     Tool(R.drawable.ms_account_circle, stringResource(if (unreadElsewhere) R.string.account_unread_elsewhere else R.string.account)) { account = true }
@@ -306,11 +318,13 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     store.channels.details(channel, channel.id in state.subscriptions)
                 }
             Header(state, client.organization, availability, headerCount, transcriptList, Modifier.weight(1f).then(info))
+            if (!state.subscriptionsStale) ViewPinButton(pins, ::managePins)
+        }) {
             if (writing) {
                 TextButton({ store.composer.preview(state.draft, destination = (screen as? Screen.Thread)?.chat) }, enabled = state.draft.isNotBlank()) {
                     Text(stringResource(R.string.preview_message))
                 }
-                return@Row
+                return@WorkspaceToolbar
             }
             if (screen is Screen.Thread && state.mutesLoaded) key(state.visit) { TopicUrlButton(state.messages.topicUrls(screen.chat)) }
             if (screen is Screen.Thread || screen is Screen.Topics || screen is Screen.Timeline || screen is Screen.Results ||
@@ -341,6 +355,8 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
             Tool(R.drawable.ms_refresh, stringResource(R.string.refresh), refresh)
         }
         if (screen is Screen.Home && !compactSearch) Tabs(screen.tab, dispatch)
+        if (page == null && !writing && !compactKeyboard) ViewPinShortcuts(pins)
+        if (!managingPins) ViewPinProblem(pins)
         if (!filtering && (recent || screen is Screen.Results && screen.inbox || screen == Screen.Timeline())) {
             if (dismissGuide != null) GuidePrompt(::openGuide, dismissGuide)
             if (!disconnected && !session.busy && !session.choosing && !time) {
@@ -385,6 +401,7 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                     .onFocusChanged { searchFocused = it.isFocused }, icon = R.drawable.ms_search, maxLines = 1,
                 keyboard = KeyboardOptions(imeAction = if (state.feed != null) ImeAction.Search else ImeAction.Done),
                 actions = KeyboardActions(onSearch = { submit(value) })) {
+                if (compactSearch && !state.subscriptionsStale) ViewPinButton(pins, ::managePins)
                 if (screen != Screen.Directory) Tool(R.drawable.ms_close, stringResource(R.string.close)) { back() }
                 else if (value.isNotEmpty()) Tool(R.drawable.ms_close, stringResource(R.string.clear_search)) { filter = TextFieldValue() }
             }
@@ -488,6 +505,9 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
                 folders, preferences, inbox, counters, store.folders::open, store.defaults::open, store::rememberBrowserPosition,
                 rowFocus?.modifier ?: Modifier, refresh, store::prefetch, directIndex, deleteItem) { store.channels.details(it, it.id in state.subscriptions) }
         }
+    }
+    if (managingPins) key(store, state.visit, pins.scope) {
+        ViewPinManager(pins, state, preferences, store::pinTopics) { managingPins = false }
     }
     composing?.let { channel ->
         NewTopic(channel, state.topicRules, state.topicPolicy(channel), state.newTopicIssue(channel),
@@ -630,6 +650,20 @@ private fun WorkspaceContent(store: WorkspaceStore, session: Session, state: Wor
         dismissButton = { TextButton({ account = false }) { Text(stringResource(R.string.close)) } })
     ChannelDialog(store.channels, client.me, client.organization, folders.active, preferences,
         notifications || linked == LinkedDialog.Notifications) { dispatch(Action.OpenFeed(it)) }
+}
+
+/** Keep navigation, the title and the pin button in place even when a narrow window
+ * can't fit the full set of actions (including topic links or a compose button). */
+@Composable
+private fun WorkspaceToolbar(visit: Long, title: @Composable RowScope.() -> Unit, actions: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        val tools = (maxWidth - 168.dp).coerceAtLeast(96.dp)
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            title()
+            val scroll = key(visit) { rememberScrollState() }
+            Row(Modifier.widthIn(max = tools).horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) { actions() }
+        }
+    }
 }
 
 @Composable

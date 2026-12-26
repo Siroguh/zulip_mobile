@@ -169,6 +169,11 @@ internal fun ConversationMenu(state: Workspace, channels: Channels, views: Navig
             }
             if (screen is Screen.Topics) DropdownMenuItem(text = { Text(stringResource(R.string.channel_preferences)) },
                 onClick = { menu = false; channels.options(screen.channel) })
+            val pinThread = thread ?: ((screen as? Screen.Results)?.query?.scope as? Conversation.Thread)
+            val pinChannel = pinThread?.channel ?: screen.channelContext
+            if (pinChannel != null && state.subscriptions[pinChannel.id]?.channel == pinChannel) {
+                ViewPinMenuItems(pinChannel, pinThread?.topic) { menu = false }
+            }
             if (screen is Screen.Thread && screen.chat is Conversation.Direct) DropdownMenuItem(
                 text = { Text(stringResource(R.string.new_group_with)) }, onClick = { menu = false; dispatch(Action.NewGroup) })
             if (connections != null) DropdownMenuItem(text = { Text(stringResource(R.string.view_links)) },

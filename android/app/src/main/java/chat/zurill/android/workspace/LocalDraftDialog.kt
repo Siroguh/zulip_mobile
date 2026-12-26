@@ -55,11 +55,21 @@ internal fun LocalDraftDialog(store: WorkspaceStore, state: Workspace, demo: Boo
         return
     }
     val selected = selection
+    val pins = if (selected == null) LocalViewPins.current?.forList(BuiltInView.Drafts, {
+        store.state.value.browsingDrafts && selection == null && reviewing == null && deleting == null
+    }, close) else null
     fun cancel() { if (selected != null) selection = null else close() }
     AlertDialog(onDismissRequest = ::cancel, containerColor = palette.surface,
-        title = { Text(stringResource(R.string.local_drafts), style = type.titleLarge) },
+        title = { Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.local_drafts), Modifier.weight(1f), style = type.titleLarge)
+            if (pins != null) ListPinButton(pins, store, state)
+        } },
         text = {
             Column(Modifier.fillMaxWidth()) {
+                if (pins != null) {
+                    ViewPinProblem(pins)
+                    ViewPinShortcuts(pins)
+                }
                 if (selected == null) Text(stringResource(if (LOCAL_WORKSPACES && demo) R.string.demo_drafts_hint else R.string.local_drafts_hint),
                     style = type.bodySmall, color = palette.onSurfaceVariant)
                 else Option(selected.size == available.size, R.string.select_all_drafts, true) { all ->

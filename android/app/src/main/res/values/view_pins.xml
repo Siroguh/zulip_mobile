@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="view_pins_title">Pins for this view</string>
+    <string name="view_pins_help">Pin channels and topics here for quick access. These shortcuts appear only in this view on this device.</string>
+    <string name="view_pins_add">Add a pin</string>
+    <string name="view_pins_choose">Pin a channel or choose Topics to find a topic.</string>
+    <string name="view_pins_pin">Pin %1$s in this view</string>
+    <string name="view_pins_unpin">Unpin %1$s from this view</string>
+    <string name="view_pins_topics">Topics in #%1$s</string>
+    <string name="view_pins_unavailable">Unavailable pin %1$d</string>
+    <string name="view_pins_waiting">Channel access couldn’t be verified. Refresh the workspace and try again.</string>
+    <string name="view_pins_no_channels">Join a channel to pin it or one of its topics.</string>
+    <string name="view_pins_no_topics">No topics in this channel.</string>
+</resources>

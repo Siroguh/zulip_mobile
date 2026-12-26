@@ -507,8 +507,8 @@ private fun MessageRow(message: Message, sender: SenderDetails, client: ChatClie
             }
             val label = if (action && name == message.sender.name) null else if (own) stringResource(R.string.you) else name
             SenderHeader(message, label, sender, author, showFlags = true)
-            if (local == null) MessageMenu(message, client.me, inFeed, busy, dispatch, report, canHideLinkPreviews, rules, permissionVersion, checkAccess,
-                reply, unreadFrom, context, popup) { popup = it }
+            if (local == null) MessageMenu(message, client.me, subscribed, inFeed, busy, dispatch, report, canHideLinkPreviews,
+                rules, permissionVersion, checkAccess, reply, unreadFrom, context, popup) { popup = it }
         }
         if (message.edited || message.moved) {
             val label = listOfNotNull(

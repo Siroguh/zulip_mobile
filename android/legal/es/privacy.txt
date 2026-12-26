@@ -26,6 +26,8 @@ Qué se guarda en el dispositivo
 
 Zurill cifra los borradores locales y la última posición de cada cuenta, incluidos el texto de búsqueda y los filtros. Pueden conservarse tras reiniciar la aplicación aunque la lectura sin conexión esté desactivada. Los borradores se conservan hasta que los envíes, los programes, los borres o cierres sesión. La aplicación también usa memoria y archivos temporales para las vistas previas y las transferencias. Los ajustes del dispositivo, como el idioma y la apariencia, pueden mantenerse al cambiar de cuenta.
 
+Cuando fijas un canal o un tema en una vista concreta, Zurill cifra en este dispositivo los identificadores de la vista y del canal y, si corresponde, el nombre del tema. Estos accesos directos no se sincronizan con Zulip. Al desfijar uno, se elimina de esa vista. Al cerrar sesión, se borran todos los de esa cuenta.
+
 Si activas «Mensajes sin conexión», la copia cifrada puede incluir mensajes directos, canales privados y los archivos que elijas. Puedes leerla durante 24 horas tras cada actualización. La cuenta activa puede actualizarla automáticamente. Sin conexión podrías seguir viendo mensajes borrados o contenido al que ya no tienes acceso en línea. Puedes desactivar la función y borrar la copia. Los borradores locales se conservan aunque la copia caduque o la borres.
 
 Al cerrar sesión se eliminan los datos locales de esa cuenta, incluidos la clave guardada, los borradores, la copia sin conexión y los avisos. La clave sigue siendo válida y los datos del servidor se conservan. Incluso si desactivas la cuenta de Zulip, los mensajes y archivos permanecen en el servidor. Si has expuesto una clave, sustitúyela en los ajustes de la cuenta.

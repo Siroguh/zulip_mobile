@@ -482,6 +482,7 @@ private fun ChannelRowMenu(channel: Channel, dispatch: (Action) -> Unit, menu: B
                 onClick = { show(false); dispatch(Action.OpenFeed(channel)) })
             DropdownMenuItem(text = { Text(stringResource(R.string.channel_info)) }, onClick = { show(false); channelInfo(channel) })
             CopyLinkItem(Screen.Topics(channel), null) { show(false) }
+            ViewPinMenuItems(channel) { show(false) }
             if (menu) range { show(false) }
         }
     }
