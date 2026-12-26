@@ -1118,6 +1118,8 @@
     <string name="share_poll">Compartir resultados de la encuesta</string>
     <string name="share_tasks">Compartir lista de tareas</string>
     <string name="table">Tabla</string>
+    <string name="view_code">Ver código</string>
+    <string name="view_table">Ver tabla</string>
     <string name="table_dimensions">Tabla: %1$d filas, %2$d columnas</string>
     <string name="tasks_completed">%1$d de %2$d completadas</string>
     <string name="picture_limit">Demasiado grande para una imagen.</string>

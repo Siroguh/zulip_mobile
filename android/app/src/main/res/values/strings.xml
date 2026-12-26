@@ -1117,6 +1117,8 @@
     <string name="share_poll">Share poll results</string>
     <string name="share_tasks">Share to-do list</string>
     <string name="table">Table</string>
+    <string name="view_code">View code</string>
+    <string name="view_table">View table</string>
     <string name="table_dimensions">Table: %1$d rows, %2$d columns</string>
     <string name="tasks_completed">%1$d of %2$d complete</string>
     <string name="picture_limit">Too large for an image.</string>

@@ -21,9 +21,11 @@ private fun syntax(token: String) = when (token) {
 
 internal fun Element.codeBlock(): Block.Code {
     val pre = selectFirst("pre") ?: this
-    val language = attr("data-code-language")
+    val language = attr("data-code-language").ifBlank { pre.attr("data-code-language") }
     val text = pre.wholeText().removeSuffix("\n")
-    if (text.isEmpty() || pre.selectFirst("span[class]") == null) return Block.Code(language, text)
+    fun block(styles: List<CodeSpan> = emptyList()) = Block.Code(language, text, styles,
+        deferDiagram = hasAttr("data-rill-defer") || pre.hasAttr("data-rill-defer"))
+    if (text.isEmpty() || pre.selectFirst("span[class]") == null) return block()
     val spans = mutableListOf<CodeSpan>()
     var offset = 0
     // Fail back to plain text, never truncate or guess offsets for unusually complex markup.
@@ -51,5 +53,5 @@ internal fun Element.codeBlock(): Block.Code {
         }
         return true
     }
-    return if (collect(pre, 0, null, false)) Block.Code(language, text, spans) else Block.Code(language, text)
+    return if (collect(pre, 0, null, false)) block(spans) else block()
 }

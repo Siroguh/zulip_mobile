@@ -104,7 +104,7 @@ private fun CodeSource(block: Block.Code, wrap: Boolean, visible: Boolean) {
 }
 
 @Composable
-internal fun CodeBlock(block: Block.Code) {
+internal fun CodeBlock(block: Block.Code, showTable: (() -> Unit)? = null) {
     val colors = palette
     var wrap by rememberSaveable(block) { mutableStateOf(false) }
     var diagram by rememberSaveable(block) { mutableStateOf(block.showDiagram) }
@@ -125,6 +125,9 @@ internal fun CodeBlock(block: Block.Code) {
                     style = type.labelMedium, color = colors.onSurfaceVariant)
                 if (block.mermaid) TextButton({ diagram = !diagram }) {
                     Text(stringResource(if (diagram) R.string.hide_diagram else R.string.diagram), style = type.labelMedium)
+                }
+                if (showTable != null) TextButton(showTable) {
+                    Text(stringResource(R.string.view_table), style = type.labelMedium)
                 }
                 if (showText) TextButton({ wrap = !wrap }) {
                     Text(stringResource(if (wrap) R.string.unwrap_code else R.string.wrap_code), style = type.labelMedium)

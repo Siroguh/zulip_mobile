@@ -247,10 +247,7 @@ private fun blocks(parent: Element, depth: Int): List<Block> = buildList {
                 add(Block.Spoiler(header?.let { blocks(it, depth + 1).summaryRuns().joinToString("") { run -> run.text } }.orEmpty(),
                     content?.let { blocks(it, depth + 1) }.orEmpty()))
             }
-            node.hasClass("codehilite") || tag == "pre" -> {
-                val code = node.codeBlock()
-                add(if (node.hasAttr("data-rill-defer")) code.copy(deferDiagram = true) else code)
-            }
+            node.hasClass("codehilite") || tag == "pre" -> add(node.codeBlock())
             tag == "p" || tag in setOf("h1", "h2", "h3", "h4", "h5", "h6") -> {
                 val spans = spans(node)
                 if (spans.isNotEmpty()) add(Block.Paragraph(spans, tag.drop(1).toIntOrNull() ?: 0))

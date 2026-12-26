@@ -115,11 +115,14 @@ class RichSenderParityTest {
         assertTrue(equations.first().layout is MathNode.Fraction)
         assertFalse(equations.first().display)
         assertEquals(MathExpression("""\left(\frac{x}{y}\right)""", true, null), equations.last())
-        assertEquals(Block.Code("python", "sketch()", listOf(CodeSpan(0, 6, Syntax.Function, match = search))),
-            blocks.filterIsInstance<Block.Code>().single())
-        val table = blocks.filterIsInstance<Block.Table>().single()
+        val code = blocks.filterIsInstance<Block.Code>()
+        assertEquals(Block.Code("python", "sketch()", listOf(CodeSpan(0, 6, Syntax.Function, match = search))), code.first())
+        val (table, native) = blocks.filterIsInstance<Block.Table>()
         assertEquals(listOf(TableAlignment.Right), table.alignments)
         assertEquals("v$revision", table.rows.last().single().spans.single().text)
+        assertEquals(Run("sketch", highlight = search), native.rows.last().first().spans.single())
+        assertEquals("v$revision", native.rows.last().last().spans.single().text)
+        assertEquals(listOf(null, native, native), code.map { it.pipeTable() })
         val gif = "/user_uploads/7/ab/sketch.gif"
         val wave = "/user_uploads/7/ab/wave.gif"
         assertEquals(listOf("/user_uploads/7/ab/v$revision.svg", gif, wave),

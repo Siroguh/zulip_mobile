@@ -25,10 +25,10 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 
 @Composable
-internal fun ShareTable(table: Block.Table) {
+internal fun ShareTable(table: Block.Table, source: String? = null) {
     val clock = LocalClock.current
     val emoji = LocalEmojiStyle.current
-    ShareFiles(emptyList(), R.string.share_table) { share ->
+    ShareFiles(emptyList(), R.string.share_table, source) { share ->
         val snapshot = remember(table, clock, emoji) {
             val zone = ZoneId.systemDefault()
             table.export { span -> span.time?.atZone(zone)?.let(clock::global) ?: span.unicode?.let(emoji::label) ?: span.text }

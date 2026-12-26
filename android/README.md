@@ -681,6 +681,8 @@ Messages with more than 32 blocks or equations scroll in place. Swipe inside the
 
 Choose **Table** on the formatting bar to insert a two-column Markdown table with the first heading selected. Pasting rectangular tab-separated cells converts the first row to headings and escapes vertical bars. Use **Preview message** to check the table before sending.
 
+Rill also shows a grid when a plain code block contains a complete pipe table, whoever sent it. Use **View code** to see the original spacing and **View table** to return to the grid. The share menu includes the original code alongside SVG, PNG and CSV. Without a Markdown separator, Rill requires a consistent frame or padded columns with recognizable headings and values. Ambiguous text, highlighted code and programming-language blocks stay in code view. Automatic previews are limited to 16,384 characters, 64 rows, 12 columns, 256 cells and 256 characters per cell. These limits apply only to tables inferred from code.
+
 In the [table separator row](https://zulip.com/help/tables), use `:---` for left alignment, `:---:` for center or `---:` for right. Leave `---` for the default. Headings and cells keep their column alignment in previews, messages, offline copies, shared images and printed grids. Refresh older offline copies to pick up alignment. Rows that are too wide or tall to print as a grid still wrap as text. CSV contains cell text only.
 
 In replies and edits, choose **Paste as Markdown** from the text menu or message tools for formatted clipboard text, links, lists, quotes, code and spreadsheet tables. **Ctrl + V** also tries this conversion. **Undo · Paste as plain text** restores the original insertion. Rill reads the clipboard only on a paste gesture.

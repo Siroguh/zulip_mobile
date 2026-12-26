@@ -130,6 +130,7 @@ private fun inlineMarkdown(line: String, directory: Collection<UserGroup>, custo
 
 private val listItem = Regex("""^([ \t]*)(?:[-+*]|([0-9]+)\.) """)
 private val quotePrefix = Regex("""^ {0,3}>(?:[ \t]|$)""")
+private fun String.indentedPipe() = (startsWith("    ") || startsWith('\t')) && '|' in this && !listItem.containsMatchIn(this)
 
 private fun String.sectionBreak(): Boolean {
     val marker = firstOrNull { it != ' ' && it != '\t' } ?: return false
@@ -169,40 +170,14 @@ private fun StringBuilder.markdownList(lines: List<String>, start: Int, inline: 
     return i
 }
 
-private val divider = Regex(":?-{3,}:?")
-
-private fun tableCells(line: String): List<String> {
-    val input = line.trim().removePrefix("|")
-    val cells = mutableListOf<String>()
-    val cell = StringBuilder()
-    var index = 0
-    while (index < input.length) {
-        val char = input[index++]
-        when {
-            char == '|' -> { cells.add(cell.toString().trim()); cell.clear() }
-            char == '\\' && (input.getOrNull(index) == '|' || input.getOrNull(index) == '\\') -> cell.append(input[index++])
-            else -> cell.append(char)
-        }
-    }
-    if (cell.isNotEmpty()) cells.add(cell.toString().trim())
-    return cells
-}
-
 /** Recognize the composer's pipe tables without treating shell pipelines as tables. */
 private fun StringBuilder.markdownTable(lines: List<String>, start: Int, inline: (String) -> String, before: () -> Unit): Int? {
     val header = lines.getOrNull(start)?.takeIf { '|' in it } ?: return null
     val separator = lines.getOrNull(start + 1)?.takeIf { '|' in it } ?: return null
     val labels = tableCells(header)
-    val rules = tableCells(separator)
-    if (labels.isEmpty() || labels.size != rules.size || !rules.all(divider::matches)) return null
-    val attributes = rules.map { rule ->
-        when {
-            rule.startsWith(':') && rule.endsWith(':') -> " style=\"text-align: center;\""
-            rule.startsWith(':') -> " style=\"text-align: left;\""
-            rule.endsWith(':') -> " style=\"text-align: right;\""
-            else -> ""
-        }
-    }
+    val rules = tableAlignments(tableCells(separator)) ?: return null
+    if (labels.isEmpty() || labels.size != rules.size) return null
+    val attributes = rules.map { if (it == TableAlignment.Default) "" else " style=\"text-align: ${it.name.lowercase()};\"" }
     fun row(cells: List<String>, tag: String) {
         append("<tr>")
         for ((column, cell) in cells.withIndex()) append("<$tag${attributes.getOrNull(column).orEmpty()}>${inline(cell)}</$tag>")
@@ -245,9 +220,26 @@ private fun StringBuilder.markdownBlocks(lines: List<String>, defaultCode: Strin
         markdownBlocks(content, defaultCode, spans, depth + 1)
         append("</blockquote>")
     }
+    fun code(content: String, tag: String) {
+        val language = CodeLanguages.name(tag.ifEmpty { defaultCode }).escaped()
+        append("<pre data-code-language=\"$language\"><code>${content.escaped()}\n</code></pre>")
+    }
     var i = 0
     while (i < lines.size) {
         val line = lines[i++]
+        // Keep a standalone indented pipe block literal, just like a plain fence. Don't
+        // absorb nested lists, continuation lines or a slice of a larger paragraph.
+        if ((i == 1 || lines[i - 2].isBlank()) && line.indentedPipe()) {
+            var end = i
+            while (end < lines.size && lines[end].indentedPipe()) end++
+            val content = lines.subList(i - 1, end)
+            if (content.size >= 2 && (end == lines.size || lines[end].isBlank())) {
+                flush()
+                code(content.joinToString("\n") { it.drop(if (it.startsWith('\t')) 1 else 4) }, "")
+                i = end
+                continue
+            }
+        }
         val ticks = line.takeWhile { (it == '`' || it == '~') && it == line.first() }
         when {
             line.isBlank() -> flush()
@@ -268,10 +260,7 @@ private fun StringBuilder.markdownBlocks(lines: List<String>, defaultCode: Strin
                         append("</div></div>")
                     }
                     "quote" -> quote(content)
-                    else -> {
-                        val language = CodeLanguages.name(kind.substringBefore(' ').ifEmpty { defaultCode }).escaped()
-                        append("<pre data-code-language=\"$language\"><code>${content.joinToString("\n").escaped()}\n</code></pre>")
-                    }
+                    else -> code(content.joinToString("\n"), kind.substringBefore(' '))
                 }
             }
             line.sectionBreak() -> {

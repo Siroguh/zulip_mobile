@@ -5,6 +5,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -189,7 +190,10 @@ private fun BodyBlock(block: Block, organization: String, alerts: List<String>, 
                 }
             }
         }
-        is Block.Code -> CodeBlock(block)
+        is Block.Code -> {
+            val table = remember(block) { block.pipeTable() }
+            if (table == null) CodeBlock(block) else MessageTable(table, organization, alerts, block)
+        }
         is Block.Table -> MessageTable(block, organization, alerts)
         is Block.Spoiler -> {
             var open by rememberSaveable { mutableStateOf(false) }
@@ -256,7 +260,16 @@ private fun LinkCard(block: Block.LinkPreview, organization: String) {
 }
 
 @Composable
-private fun MessageTable(table: Block.Table, organization: String, alerts: List<String>) {
+private fun MessageTable(table: Block.Table, organization: String, alerts: List<String>, source: Block.Code? = null) {
+    var code by rememberSaveable(source) {
+        // A search for the rule or delimiters can match only the source.
+        mutableStateOf(source?.spans?.any { it.match } == true &&
+            table.rows.none { row -> row.any { cell -> cell.spans.any { it.highlight } } })
+    }
+    if (source != null && code) {
+        CodeBlock(source) { code = false }
+        return
+    }
     val font = messageType.bodyMedium.fontSize
     val scale = with(LocalDensity.current) { font.toDp().value } / type.bodyMedium.fontSize.value
     val widths = remember(table, scale) {
@@ -268,11 +281,16 @@ private fun MessageTable(table: Block.Table, organization: String, alerts: List<
     }
     Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.table), Modifier.weight(1f), style = type.labelMedium, color = palette.onSurfaceVariant)
-        ShareTable(table)
+        if (source != null) DisableSelection {
+            TextButton({ code = true }) { Text(stringResource(R.string.view_code), style = type.labelMedium) }
+        }
+        ShareTable(table, source?.text)
     }
-    Column(Modifier.horizontalScroll(rememberScrollState()).border(1.dp, palette.outlineVariant, control)) {
+    // Give the grid its own surface: outgoing bubbles can match the subtle divider color.
+    val line = palette.outline
+    Column(Modifier.horizontalScroll(rememberScrollState()).background(palette.surfaceContainer, control).border(1.dp, line, control)) {
         table.rows.forEachIndexed { index, row ->
-            if (index > 0) HorizontalDivider(color = palette.outlineVariant, modifier = Modifier.width(widths.fold(0.dp) { a, b -> a + b }))
+            if (index > 0) HorizontalDivider(color = line, modifier = Modifier.width(widths.fold(0.dp) { a, b -> a + b }))
             Row {
                 row.forEachIndexed { col, cell ->
                     val style = if (cell.header) messageType.titleSmall else messageType.bodyMedium

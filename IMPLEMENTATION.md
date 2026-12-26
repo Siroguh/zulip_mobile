@@ -16,6 +16,7 @@
 - [x] Draw screen-sized Mermaid previews quickly and preserve full-resolution PNG sharing from the original vector.
 - [x] Show an immediately drawable preview on long scroll-backs while restoring sharp diagrams from memory.
 - [x] Prepare nearby local diagrams in idle transcript time without loading remote content or delaying visible rows.
+- [x] Verify and fix table rendering for equivalent messages from bots, other people and the current user, including Markdown tables in plain code blocks.
 - [x] Check the full direct message history and delete only messages in the confirmed conversation that the administrator may remove.
 - [x] Let administrators clear a direct conversation or topic from its transcript or list while preserving drafts and reconciling deleted messages and alerts.
 - [x] Offer Clear inside a chat and Delete chat in conversation lists with the same destination and permanent deletion warning.
