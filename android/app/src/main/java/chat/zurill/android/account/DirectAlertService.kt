@@ -11,12 +11,10 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import chat.zurill.android.MainActivity
 import chat.zurill.android.R
-import chat.zurill.core.AlertAction
 import chat.zurill.core.ChatFailure
 import chat.zurill.core.Problem
 import chat.zurill.server.Zulip
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
@@ -36,7 +34,7 @@ class DirectAlertService : Service() {
 
     private val scope = MainScope()
     private val alerts by lazy { AndroidAlerts(applicationContext) }
-    private val running = mutableMapOf<UUID, Pair<Any, Job>>()
+    private val running = mutableMapOf<UUID, Pair<DirectListener, Job>>()
     private var observing: Job? = null
     private var latest = 0
     private val permissions = object : BroadcastReceiver() {
@@ -81,7 +79,7 @@ class DirectAlertService : Service() {
         return START_NOT_STICKY
     }
 
-    private suspend fun listen(slot: UUID, request: Any) {
+    private suspend fun listen(slot: UUID, request: DirectListener) {
         try {
             val entry = AndroidAlerts.writes.withLock {
                 val vault = AccountVault(applicationContext)
@@ -94,13 +92,15 @@ class DirectAlertService : Service() {
                 if (DirectAlerts.listeners.value[slot] !== request || !DirectAlerts.allowed(this, slot))
                     throw ChatFailure(Problem.Forbidden)
             }
-            listenForAlerts(events = {
+            request.listenForAlerts(events = { onRecovered ->
                 requireAllowed()
-                zulip.alertEvents(entry.account).flowOn(Dispatchers.IO)
+                // HTTP and decoding already run on IO. Keep emission synchronous
+                // so the poller cannot run ahead of a server wait in the collector.
+                zulip.alertEvents(entry.account, onRecovered)
             }, check = {
                 requireAllowed()
-                if (alerts.perform(slot, AlertAction.Check).checked == null) throw ChatFailure(Problem.Forbidden)
-            }, retrying = { DirectAlerts.retry(slot, request, it) })
+                if (alerts.directCheck(slot).checked == null) throw ChatFailure(Problem.Forbidden)
+            }, report = { DirectAlerts.report(slot, request, it) })
         } catch (_: Exception) {
             currentCoroutineContext().ensureActive()
             DirectAlerts.failed(this, slot, request)

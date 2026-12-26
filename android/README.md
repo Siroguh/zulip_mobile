@@ -507,7 +507,11 @@ Select either or both, then **Turn on background checks** or **Update background
 
 When compatible Firebase Cloud Messaging (FCM) delivery is unavailable, open **Account → Notifications → Alerts on this phone**. Choose **Turn on background checks**, allow notifications and wait for the first check. Then tap **Start direct alerts** for this account. Repeat for each account you want to monitor.
 
-Zurill’s foreground service listens for message arrivals, deletions and read status changes directly from your Zulip server. Events can include message text. Zurill ignores that text and runs the usual background check, with the same scope, mutes, preview and lock-screen choices. No additional service receives your data. Zurill tries to reconnect after network interruptions. Periodic checks remain scheduled even if listening stops.
+Zurill’s foreground service listens for message arrivals, deletions and read status changes directly from your Zulip server. Events can include message text. Zurill ignores that text and runs the usual background check, with the same scope, mutes, preview and lock-screen choices. No additional service receives your data.
+
+After a brief interruption while reading events, Zurill can resume listening on the same event queue. If a message check fails, Zurill retries it without stopping the listener. For repeated failures, retries start at 2 seconds and back off to 30 seconds. Server rate limits can require longer waits. While the service is running and cannot register a new queue, it requests a message check once a minute. Android’s periodic checks remain scheduled even if listening stops.
+
+In **Alerts on this phone → Direct alerts**, the status tells you whether the connection or a message check failed. Tap **Retry now** to try again, or wait for an automatic retry. If Zulip limits connection requests or message checks, the status identifies which limit applies and **Retry now** is unavailable. Zurill waits before trying again. You don’t need to change your battery settings.
 
 Choose **Stop direct alerts** in settings for one account or **Stop** on the silent status notification for all accounts. **Turn off background checks** stops both methods for that account.
 

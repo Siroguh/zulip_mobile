@@ -5,7 +5,15 @@
     <string name="direct_alert_start">Start direct alerts</string>
     <string name="direct_alert_stop">Stop direct alerts</string>
     <string name="direct_alert_on">Direct alerts are on for this account.</string>
-    <string name="direct_alert_retrying">Reconnecting to Zulip… Alerts may be delayed.</string>
+    <string name="direct_alert_connection">Can’t connect to Zulip for direct alerts. Check your network connection.</string>
+    <string name="direct_alert_server">Zurill couldn’t open or maintain the direct alert connection to your Zulip server.</string>
+    <string name="direct_alert_expired">The direct alert connection expired. Zurill will open a new one.</string>
+    <string name="direct_alert_rate_limit">Zulip is limiting connection requests for direct alerts.</string>
+    <string name="direct_alert_check_network">A network problem prevented Zurill from checking for new messages.</string>
+    <string name="direct_alert_check_server">Zurill couldn’t check for new messages using the response from Zulip.</string>
+    <string name="direct_alert_check_rate_limit">Zulip is limiting how often Zurill can check for new messages.</string>
+    <string name="direct_alert_delayed">Alerts may be delayed. Zurill will retry automatically. Periodic checks remain scheduled.</string>
+    <string name="direct_alert_retry_now">Retry now</string>
     <string name="direct_alert_fallback">Periodic checks continue if the connection drops or you stop direct alerts.</string>
     <string name="direct_alert_failed">Couldn’t start direct alerts. Periodic checks are still on.</string>
     <string name="direct_alert_demo">Direct alerts are off in the demo. You can try the real Android battery setting below without starting a service or connecting to Zulip. Your choice applies to all Zurill accounts.</string>

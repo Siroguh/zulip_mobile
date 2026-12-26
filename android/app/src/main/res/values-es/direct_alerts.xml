@@ -5,7 +5,15 @@
     <string name="direct_alert_start">Iniciar avisos directos</string>
     <string name="direct_alert_stop">Detener avisos directos</string>
     <string name="direct_alert_on">Los avisos directos están activos para esta cuenta.</string>
-    <string name="direct_alert_retrying">Reconectando con Zulip… Los avisos pueden retrasarse.</string>
+    <string name="direct_alert_connection">No se puede conectar con Zulip para recibir avisos directos. Comprueba tu conexión a la red.</string>
+    <string name="direct_alert_server">Zurill no pudo abrir o mantener la conexión de avisos directos con el servidor de Zulip.</string>
+    <string name="direct_alert_expired">La conexión de avisos directos ha caducado. Zurill abrirá una nueva.</string>
+    <string name="direct_alert_rate_limit">Zulip está limitando las solicitudes de conexión para los avisos directos.</string>
+    <string name="direct_alert_check_network">Un problema de red impidió que Zurill comprobara si hay mensajes nuevos.</string>
+    <string name="direct_alert_check_server">Zurill no pudo comprobar si hay mensajes nuevos con la respuesta de Zulip.</string>
+    <string name="direct_alert_check_rate_limit">Zulip está limitando la frecuencia con la que Zurill puede comprobar si hay mensajes nuevos.</string>
+    <string name="direct_alert_delayed">Los avisos pueden retrasarse. Zurill lo reintentará automáticamente. Las comprobaciones periódicas siguen programadas.</string>
+    <string name="direct_alert_retry_now">Reintentar ahora</string>
     <string name="direct_alert_fallback">Las comprobaciones periódicas continúan si se pierde la conexión o detienes los avisos directos.</string>
     <string name="direct_alert_failed">No se pudieron iniciar los avisos directos. Las comprobaciones periódicas siguen activas.</string>
     <string name="direct_alert_demo">Los avisos directos están desactivados en la demo. Puedes probar el ajuste real de batería de Android sin iniciar ningún servicio ni conectarte a Zulip. Tu elección afecta a todas las cuentas de Zurill.</string>

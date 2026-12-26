@@ -218,9 +218,16 @@ internal class AndroidAlerts(private val context: Context) {
         manager.deleteNotificationChannel(AlertChannel(slot, demo = true).id)
     }
 
+    // The listener enforces its own deadline and must be able to confirm recovery
+    // while the rate-limit status is still visible to independent callers.
+    suspend fun directCheck(slot: UUID) = checks.run(slot) { performAction(slot, AlertAction.Check) }
+
     suspend fun perform(slot: UUID, action: AlertAction): AlertSettings {
-        if (action == AlertAction.Check || action is AlertAction.Configure)
-            return checks.run(slot) { performAction(slot, action) }
+        if (action == AlertAction.Check || action is AlertAction.Configure) return checks.run(slot) {
+            // A direct check ahead of us may have just received a rate limit.
+            val current = if (action.blockedBy(DirectAlerts.issues.value[slot])) AlertAction.Load else action
+            performAction(slot, current)
+        }
         return performAction(slot, action)
     }
 

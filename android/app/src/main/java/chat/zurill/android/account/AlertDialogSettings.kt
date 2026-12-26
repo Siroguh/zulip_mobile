@@ -35,6 +35,7 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
                                  pause: AlertPause, slot: UUID, demo: Boolean, back: () -> Unit) {
     val context = LocalContext.current
     val mode by pause.state.collectAsStateWithLifecycle()
+    val issues by DirectAlerts.issues.collectAsStateWithLifecycle()
     val actions = rememberCoroutineScope()
     val android = remember(context) { AndroidAlerts(context.applicationContext) }
     val channel = remember(slot, demo) { AlertChannel(slot, demo) }
@@ -97,7 +98,10 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
                     false
                 }
             }
-        } else requested?.let { delivery?.run(it) }
+        } else requested?.let { action ->
+            // The account may have been throttled while Android showed the prompt.
+            if (!action.blockedBy(DirectAlerts.issues.value[slot])) delivery?.run(action)
+        }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { applyPermission(refresh()) }
     fun request(action: AlertAction? = null, sound: Boolean = false) {
@@ -234,11 +238,14 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
             if (showDenied && !nearInstant) permissionHint()
             if (sent) Text(stringResource(R.string.alert_sent), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (failed) Text(stringResource(R.string.alert_sample_failed), color = palette.error)
-            if (!receiving && mode.canCheck && delivery != null && supported) ActionButton(stringResource(when {
-                checked == null -> R.string.alert_enable
-                changing -> R.string.alert_update
-                else -> R.string.alert_now
-            }), enabled) { request(if (checked == null || changing) AlertAction.Configure(scope) else AlertAction.Check) }
+            if (!receiving && mode.canCheck && delivery != null && supported) {
+                val action = if (checked == null || changing) AlertAction.Configure(scope) else AlertAction.Check
+                ActionButton(stringResource(when {
+                    checked == null -> R.string.alert_enable
+                    changing -> R.string.alert_update
+                    else -> R.string.alert_now
+                }), enabled && !action.blockedBy(issues[slot])) { request(action) }
+            }
             if (mode.canCheck) ActionButton(stringResource(if (receiving) R.string.instant_local_test else R.string.alert_sample_action),
                 enabled, secondary = delivery != null) { request() }
             if (delivery != null && checked != null) ActionButton(stringResource(R.string.alert_disable), enabled, secondary = true) {
@@ -251,16 +258,18 @@ internal fun AlertDialogSettings(account: String, alerts: BackgroundAlerts?, wor
                 BatteryOptimization()
             } else if (!demo) {
                 val active by DirectAlerts.active.collectAsStateWithLifecycle()
-                val retrying by DirectAlerts.retrying.collectAsStateWithLifecycle()
                 val control = directAlertControl(state, supported, mode, allowed, slot in active)
                 key(slot) {
-                    DirectAlertControls(control, mode.paused == true, slot in retrying, start = {
+                    DirectAlertControls(control, mode, issues[slot], start = {
                         // Recheck at the tap. Permission results must never start a service.
                         val permitted = refresh()?.allowed == true
                         val current = directAlertControl(delivery?.state?.value, supported, pause.state.value, permitted,
                             slot in DirectAlerts.active.value)
                         current == DirectAlertControl.Start && DirectAlerts.start(context, slot)
-                    }, stop = { DirectAlerts.stop(context, slot) })
+                    }, stop = { DirectAlerts.stop(context, slot) }, retry = {
+                        val current = directAlertStatus(pause.state.value, DirectAlerts.issues.value[slot])
+                        if (current.canRetry && slot in DirectAlerts.active.value) DirectAlerts.reconnect(slot)
+                    })
                 }
             }
         } }, confirmButton = { TextButton(back) { Text(stringResource(R.string.back)) } })

@@ -21,7 +21,7 @@ class AlertJob : JobService() {
                 if (alerts.paused()) return@launch
                 for (entry in AccountVault(applicationContext).load()) {
                     val slot = entry.slot ?: continue
-                    if (!alerts.allowed(slot)) continue
+                    if (AlertAction.Check.blockedBy(DirectAlerts.issues.value[slot]) || !alerts.allowed(slot)) continue
                     try { alerts.perform(slot, AlertAction.Check) }
                     catch (_: Exception) { ensureActive() } // The next scheduled check can recover independently.
                 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -32,6 +33,22 @@ internal fun directAlertControl(settings: AlertSettings?, supported: Boolean, pa
     else -> DirectAlertControl.Start
 }
 
+internal data class DirectAlertStatus(@StringRes val message: Int, val canRetry: Boolean = false)
+
+internal fun directAlertStatus(pause: PauseState, issue: DirectIssue?): DirectAlertStatus {
+    if (pause.paused == true) return DirectAlertStatus(R.string.alert_paused)
+    return when (issue) {
+        null -> DirectAlertStatus(R.string.direct_alert_on)
+        DirectIssue.Connection -> DirectAlertStatus(R.string.direct_alert_connection, pause.canCheck)
+        DirectIssue.Server -> DirectAlertStatus(R.string.direct_alert_server, pause.canCheck)
+        DirectIssue.Expired -> DirectAlertStatus(R.string.direct_alert_expired, pause.canCheck)
+        DirectIssue.RateLimit -> DirectAlertStatus(R.string.direct_alert_rate_limit)
+        DirectIssue.CheckNetwork -> DirectAlertStatus(R.string.direct_alert_check_network, pause.canCheck)
+        DirectIssue.CheckServer -> DirectAlertStatus(R.string.direct_alert_check_server, pause.canCheck)
+        DirectIssue.CheckRateLimit -> DirectAlertStatus(R.string.direct_alert_check_rate_limit)
+    }
+}
+
 @Composable
 internal fun DirectAlertHeading() {
     HorizontalDivider(color = palette.outlineVariant)
@@ -39,16 +56,18 @@ internal fun DirectAlertHeading() {
 }
 
 @Composable
-internal fun DirectAlertControls(control: DirectAlertControl, paused: Boolean, retrying: Boolean, start: () -> Boolean, stop: () -> Unit) {
+internal fun DirectAlertControls(control: DirectAlertControl, pause: PauseState, issue: DirectIssue?,
+                                 start: () -> Boolean, stop: () -> Unit, retry: () -> Unit) {
     if (control == DirectAlertControl.Hidden) return
     DirectAlertHeading()
     val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     if (control == DirectAlertControl.Stop) {
-        if (paused) Text(stringResource(R.string.alert_paused), status)
-        else {
-            Text(stringResource(if (retrying) R.string.direct_alert_retrying else R.string.direct_alert_on), status)
-            Text(stringResource(R.string.direct_alert_fallback), style = type.bodySmall)
+        val current = directAlertStatus(pause, issue)
+        Text(stringResource(current.message), status)
+        if (pause.paused != true) {
+            Text(stringResource(if (issue == null) R.string.direct_alert_fallback else R.string.direct_alert_delayed), style = type.bodySmall)
         }
+        if (current.canRetry) ActionButton(stringResource(R.string.direct_alert_retry_now), onClick = retry)
         ActionButton(stringResource(R.string.direct_alert_stop), secondary = true, onClick = stop)
         BatteryOptimization()
     } else {

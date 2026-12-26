@@ -5,48 +5,60 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import chat.zurill.core.AlertAction
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
+// Updating the scope also requests an unread snapshot. Local settings, stopping
+// alerts and push registration don't use that check.
+internal fun AlertAction.blockedBy(issue: DirectIssue?) =
+    (this == AlertAction.Check || this is AlertAction.Configure) &&
+        (issue == DirectIssue.RateLimit || issue == DirectIssue.CheckRateLimit)
+
 /** A pause keeps each opt-in but invalidates every connection, including a
  * listener sleeping in backoff. No credentials enter the observable state. */
 internal class DirectConnections {
     private val enabled = MutableStateFlow(emptySet<UUID>())
-    private val waiting = MutableStateFlow(emptySet<UUID>())
+    private val problems = MutableStateFlow(emptyMap<UUID, DirectIssue>())
     val active = enabled.asStateFlow()
-    val retrying = waiting.asStateFlow()
-    private val requests = MutableStateFlow(emptyMap<UUID, Any>())
+    val issues = problems.asStateFlow()
+    private val requests = MutableStateFlow(emptyMap<UUID, DirectListener>())
     val listeners = requests.asStateFlow()
+    private val suspended = mutableMapOf<UUID, DirectListener>()
 
     fun enable(slot: UUID, paused: Boolean = false) {
         enabled.value += slot
-        if (!paused && slot !in requests.value) requests.value += slot to Any()
+        if (!paused && slot !in requests.value) {
+            val listener = DirectListener(suspended.remove(slot))
+            requests.value += slot to listener
+            report(slot, listener, listener.issue)
+        }
     }
 
     fun remove(slot: UUID) {
         requests.value -= slot
-        waiting.value -= slot
+        suspended.remove(slot)
+        problems.value -= slot
         enabled.value -= slot
     }
 
     fun pause() {
+        suspended.putAll(requests.value)
         requests.value = emptyMap()
-        waiting.value = emptySet()
+        problems.value = emptyMap()
     }
 
     fun reconnect(slot: UUID) {
-        if (slot in requests.value) {
-            waiting.value -= slot
-            requests.value += slot to Any()
-        }
+        val previous = requests.value[slot] ?: return
+        requests.value += slot to DirectListener(previous, manualRetry = slot in problems.value)
     }
 
-    fun retry(slot: UUID, request: Any, retrying: Boolean) {
-        if (requests.value[slot] !== request) return
-        waiting.value = if (retrying) waiting.value + slot else waiting.value - slot
+    fun report(slot: UUID, request: DirectListener, issue: DirectIssue?) {
+        if (requests.value[slot] !== request || problems.value[slot] == issue) return
+        problems.value = if (issue == null) problems.value - slot else problems.value + (slot to issue)
     }
 }
 
@@ -56,7 +68,7 @@ internal object DirectAlerts {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val connections = DirectConnections()
     val active = connections.active
-    val retrying = connections.retrying
+    val issues = connections.issues
     val listeners = connections.listeners
     private var resumed = false
     private var restoring: Job? = null
@@ -109,9 +121,9 @@ internal object DirectAlerts {
 
     fun stopAll(context: Context) = revoke(context.applicationContext, null)
 
-    fun failed(context: Context, slot: UUID, request: Any) { revoke(context.applicationContext, slot, request) }
+    fun failed(context: Context, slot: UUID, request: DirectListener) { revoke(context.applicationContext, slot, request) }
 
-    private fun revoke(app: Context, slot: UUID?, request: Any? = null): Job = scope.launch {
+    private fun revoke(app: Context, slot: UUID?, request: DirectListener? = null): Job = scope.launch {
         AndroidAlerts.writes.withLock {
             if (slot != null && request != null && listeners.value[slot] !== request) return@launch
             if (slot == null) active.value.forEach(::removed) else removed(slot)
@@ -132,7 +144,7 @@ internal object DirectAlerts {
 
     fun removed(slot: UUID) = connections.remove(slot)
     fun reconnect(slot: UUID) = connections.reconnect(slot)
-    fun retry(slot: UUID, request: Any, retrying: Boolean) = connections.retry(slot, request, retrying)
+    fun report(slot: UUID, request: DirectListener, issue: DirectIssue?) = connections.report(slot, request, issue)
 
     /** Called under AndroidAlerts.writes after the pause epoch is committed. */
     fun pause(context: Context, paused: Boolean) {

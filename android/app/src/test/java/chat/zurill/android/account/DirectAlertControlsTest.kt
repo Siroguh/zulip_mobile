@@ -1,12 +1,16 @@
 package chat.zurill.android.account
 
 import android.provider.Settings
+import chat.zurill.android.R
+import chat.zurill.core.AlertAction
+import chat.zurill.core.AlertScope
 import chat.zurill.core.AlertSettings
 import chat.zurill.core.InstantAlerts
 import chat.zurill.core.InstantStatus
 import chat.zurill.core.PauseState
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.UUID
 
 class DirectAlertControlsTest {
     private val checked = AlertSettings(checked = 1L)
@@ -36,6 +40,58 @@ class DirectAlertControlsTest {
         val push = AlertSettings(instant = InstantAlerts(1, InstantStatus.Active), busy = true)
         for (settings in listOf(null, AlertSettings(), checked, push)) {
             assertEquals(DirectAlertControl.Stop, directAlertControl(settings, false, PauseState(true), false, true))
+        }
+    }
+
+    @Test fun `connection issues and message check failures have separate statuses and respect rate limits`() {
+        assertEquals(DirectAlertStatus(R.string.direct_alert_on), directAlertStatus(ready, null))
+        val expected = mapOf(
+            DirectIssue.Connection to DirectAlertStatus(R.string.direct_alert_connection, true),
+            DirectIssue.Server to DirectAlertStatus(R.string.direct_alert_server, true),
+            DirectIssue.Expired to DirectAlertStatus(R.string.direct_alert_expired, true),
+            DirectIssue.RateLimit to DirectAlertStatus(R.string.direct_alert_rate_limit, false),
+            DirectIssue.CheckNetwork to DirectAlertStatus(R.string.direct_alert_check_network, true),
+            DirectIssue.CheckServer to DirectAlertStatus(R.string.direct_alert_check_server, true),
+            DirectIssue.CheckRateLimit to DirectAlertStatus(R.string.direct_alert_check_rate_limit, false),
+        )
+        for (issue in DirectIssue.entries) assertEquals(expected.getValue(issue), directAlertStatus(ready, issue))
+    }
+
+    @Test fun `pause overrides stale issues and retry requires a confirmed resume`() {
+        for (issue in listOf<DirectIssue?>(null) + DirectIssue.entries) {
+            assertEquals(DirectAlertStatus(R.string.alert_paused, false), directAlertStatus(PauseState(true), issue))
+            assertFalse(directAlertStatus(PauseState(), issue).canRetry)
+            assertFalse(directAlertStatus(ready.copy(busy = true), issue).canRetry)
+        }
+    }
+
+    @Test fun `only rate limits block independent unread snapshots and never stop or permission actions`() {
+        for (issue in listOf<DirectIssue?>(null) + DirectIssue.entries) {
+            val limited = issue == DirectIssue.RateLimit || issue == DirectIssue.CheckRateLimit
+            assertEquals(limited, AlertAction.Check.blockedBy(issue))
+            assertEquals(limited, AlertAction.Configure(AlertScope(channels = true)).blockedBy(issue))
+            assertFalse(AlertAction.Disable.blockedBy(issue))
+            assertFalse(AlertAction.Load.blockedBy(issue))
+            assertFalse(AlertAction.Register.blockedBy(issue))
+            assertFalse(AlertAction.CheckRegistration(1).blockedBy(issue))
+        }
+    }
+
+    @Test fun `a pending permission result and periodic checks use the latest limit for just their account`() {
+        val state = DirectConnections()
+        val slot = UUID.randomUUID()
+        val other = UUID.randomUUID()
+        state.enable(slot)
+        state.enable(other)
+        val listener = state.listeners.value.getValue(slot)
+        val pending = AlertAction.Check
+        for (limit in listOf(DirectIssue.RateLimit, DirectIssue.CheckRateLimit)) {
+            assertFalse(pending.blockedBy(state.issues.value[slot]))
+            state.report(slot, listener, limit)
+            assertTrue(pending.blockedBy(state.issues.value[slot]))
+            assertFalse(AlertAction.Check.blockedBy(state.issues.value[other]))
+            state.report(slot, listener, null)
+            assertFalse(AlertAction.Check.blockedBy(state.issues.value[slot]))
         }
     }
 
