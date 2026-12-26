@@ -4,5 +4,5 @@ https://github.com/jdecked/twemoji/tree/v16.0.1
 Licensed under Creative Commons Attribution 4.0 International:
 https://creativecommons.org/licenses/by/4.0/
 
-Rill uses the 64 px PNGs distributed by emoji-datasource-twitter 16.0.0,
+Zurill uses the 64 px PNGs distributed by emoji-datasource-twitter 16.0.0,
 selects the Zulip catalog, and repackages them as lossless WebP images.

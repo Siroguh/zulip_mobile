@@ -1,4 +1,4 @@
-# Rill mobile
+# Zurill mobile
 
 - Keep platform code in its platform directory. Start with `android/README.md` and `shared/README.md`. Native Android uses Kotlin and Compose; a future iOS client should use SwiftUI and the same behavior contract.
 - Keep `shared/fixtures` synthetic. Add an example and a regression test for new wire shapes. Never log account secrets, message bodies or server responses, or commit local SDK paths and signing material.

@@ -1,5 +1,5 @@
 <resources>
-    <string name="getting_started">Getting started with Rill</string>
+    <string name="getting_started">Getting started with Zurill</string>
     <string name="guide_dismiss">Dismiss getting started</string>
     <string name="guide_demo">Try these actions in the demo. Messages stay on this device and disappear when you leave the demo.</string>
     <string name="guide_intro">Recent shows the latest conversations. Pick a place to start or set up your account.</string>
@@ -11,5 +11,5 @@
     <string name="guide_direct">Choose one person or start a group conversation. Find it again in Direct.</string>
     <string name="guide_profile">See how others recognize you. Add a photo and fill in the details your organization asks for.</string>
     <string name="guide_alerts">Choose when Zulip notifies you about mentions, direct messages and followed topics.</string>
-    <string name="guide_return">Open this guide again from Account → Getting started with Rill.</string>
+    <string name="guide_return">Open this guide again from Account → Getting started with Zurill.</string>
 </resources>

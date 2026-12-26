@@ -1,7 +1,7 @@
 <resources>
     <string name="offline_messages">Offline messages</string>
     <string name="offline_demo">Try a copy of Recent. The demo keeps messages and drafts in memory only, until you leave the workspace.</string>
-    <string name="offline_scope">Keep an encrypted copy of Recent on this device, including private channels and direct messages. Rill shows saved conversations and your reading position while it connects on launch.</string>
+    <string name="offline_scope">Keep an encrypted copy of Recent on this device, including private channels and direct messages. Zurill shows saved conversations and your reading position while it connects on launch.</string>
     <string name="launch_sync">Syncing · Saved %1$s · Read only</string>
     <string name="launch_empty">No saved messages here. Waiting for Zulip…</string>
     <string name="launch_dismiss">Close saved preview</string>
@@ -16,8 +16,8 @@
     <string name="offline_file_open">Open · %1$s</string>
     <string name="offline_file_remove">Remove offline file</string>
     <string name="offline_file_failed">Can’t read this file. Remove it and save it again when connected.</string>
-    <string name="offline_file_export">Save a copy outside Rill</string>
-    <string name="offline_file_external">Copies saved outside Rill stay there after the offline copy expires.</string>
+    <string name="offline_file_export">Save a copy outside Zurill</string>
+    <string name="offline_file_external">Copies saved outside Zurill stay there after the offline copy expires.</string>
     <string name="update_copy">Update copy</string>
     <plurals name="offline_count">
         <item quantity="one">%1$d message · Saved %2$s</item>

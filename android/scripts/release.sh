@@ -18,14 +18,14 @@ fi
 java scripts/CheckRelease.java app/build/outputs/apk/release/app-release-unsigned.apk ../shared/fixtures
 cd app/build/outputs/apk/release
 jq --exit-status --arg version "${tag#v}" '
-    .applicationId == "chat.rill.android" and .variantName == "release" and
+    .applicationId == "chat.zurill.android" and .variantName == "release" and
     (.elements | length == 1) and .elements[0].versionName == $version and
     .elements[0].outputFile == "app-release-unsigned.apk"
 ' output-metadata.json >/dev/null || {
     echo "The release APK metadata does not match $tag" >&2
     exit 1
 }
-apk="Rill-${tag#v}-unsigned.apk"
+apk="Zurill-${tag#v}-unsigned.apk"
 cp app-release-unsigned.apk "$apk"
 if (( $(stat -c %s "$apk") > 50 * 1024 * 1024 )); then
     echo 'APK exceeds the Tangled artifact size limit' >&2

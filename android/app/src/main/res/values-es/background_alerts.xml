@@ -1,7 +1,7 @@
 <resources>
     <string name="alert_settings">Avisos en este teléfono</string>
     <string name="do_not_disturb">No molestar</string>
-    <string name="alert_pause_hint">Pausa los avisos de todas las cuentas de Rill en este teléfono y borra las notificaciones actuales. No afecta al correo ni a otros dispositivos.</string>
+    <string name="alert_pause_hint">Pausa los avisos de todas las cuentas de Zurill en este teléfono y borra las notificaciones actuales. No afecta al correo ni a otros dispositivos.</string>
     <string name="alert_pause_demo">En la demo solo se pausan las notificaciones de prueba. Las cuentas abiertas no se ven afectadas.</string>
     <string name="alert_paused">Avisos en pausa en este teléfono</string>
     <string name="alert_resume">Reanudar avisos</string>
@@ -14,7 +14,7 @@
     <string name="alert_sound_hint">En Android, abre Sonido en «%1$s» para escuchar los tonos de esta cuenta. Si la categoría está en silencio, activa primero las alertas.</string>
     <string name="alert_sound_choose">Escuchar y elegir sonido</string>
     <string name="alert_sound_allow">Permitir notificaciones para elegir un sonido</string>
-    <string name="alert_settings_failed">No se pudieron abrir los ajustes de notificaciones. Busca Rill en los ajustes de Android.</string>
+    <string name="alert_settings_failed">No se pudieron abrir los ajustes de notificaciones. Busca Zurill en los ajustes de Android.</string>
     <string name="alert_details">Detalles de las notificaciones</string>
     <string name="alert_details_hint">Elige qué mostrar en los nuevos avisos de esta cuenta en este teléfono. Al desactivar cualquier opción se borran los avisos actuales de esta cuenta. El historial de Android puede conservar vistas previas anteriores.</string>
     <string name="alert_sender">Nombre del remitente</string>
@@ -29,19 +29,19 @@
     <string name="alert_channel_sample">Notificación de prueba · Nuevo mensaje de canal</string>
     <string name="alert_dm">Nuevo mensaje directo</string>
     <string name="alert_mention">Nueva mención</string>
-    <string name="alert_open">Pulsa para abrir el último mensaje en Rill.</string>
-    <string name="alert_open_message">Pulsa para abrir este mensaje en Rill.</string>
+    <string name="alert_open">Pulsa para abrir el último mensaje en Zurill.</string>
+    <string name="alert_open_message">Pulsa para abrir este mensaje en Zurill.</string>
     <string name="alert_reply_sent">Respuesta enviada.</string>
-    <string name="alert_reply_failed">Envío sin confirmar. Comprueba Rill antes de repetirlo.</string>
+    <string name="alert_reply_failed">Envío sin confirmar. Comprueba Zurill antes de repetirlo.</string>
     <string name="alert_read_done">Se marcó como leído hasta este mensaje.</string>
-    <string name="alert_read_failed">Lectura sin confirmar. Revisa la conversación en Rill.</string>
+    <string name="alert_read_failed">Lectura sin confirmar. Revisa la conversación en Zurill.</string>
     <string name="alert_sample">Notificación de prueba</string>
     <string name="alert_sample_title">Prueba · %1$s</string>
     <string name="alert_sample_sender">Álex</string>
     <string name="alert_sample_channel">diseño</string>
     <string name="alert_sample_topic">Nuevo icono</string>
     <string name="alert_sample_message">¿Puedes revisar el nuevo icono hoy?</string>
-    <string name="alert_sample_text">Rill puede mostrar avisos en este teléfono.</string>
+    <string name="alert_sample_text">Zurill puede mostrar avisos en este teléfono.</string>
     <string name="alert_sample_action">Mostrar notificación de prueba</string>
     <string name="alert_sent">Busca la prueba en el panel de notificaciones.</string>
     <string name="alert_demo">Las comprobaciones en segundo plano requieren una sesión iniciada.</string>

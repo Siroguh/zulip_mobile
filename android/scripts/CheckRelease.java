@@ -16,7 +16,7 @@ class CheckRelease {
         "writer_sample", "gif_demo", "leave_demo", "alert_demo", "alert_pause_demo", "instant_demo", "push_demo",
         "push_simulat", "deactivate_demo", "demo_server", "demo_password", "demo_email", "personal_key_demo",
         "guide_demo", "summary_demo", "demo_exports", "offline_demo", "create_user_demo", "demo/gifs/",
-        "Lchat/rill/server/Demo", "Lchat/rill/core/MemoryFiles;", "Lorg/junit/", "Lmockwebserver3/",
+        "Lchat/zurill/server/Demo", "Lchat/zurill/core/MemoryFiles;", "Lorg/junit/", "Lmockwebserver3/",
         "Lokhttp3/mockwebserver/", "Landroidx/test/runner/", "FixtureReceiver", "Thanks for the update! I’ll review"
     );
 

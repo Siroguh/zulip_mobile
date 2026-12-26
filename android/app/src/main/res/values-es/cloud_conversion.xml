@@ -10,8 +10,8 @@
     <string name="cloud_new_address">Nueva URL de la organización:\n%1$s</string>
     <string name="cloud_taken">Esa dirección no está disponible. Elige otra.</string>
     <string name="cloud_review">Comprobar dirección y revisar</string>
-    <string name="cloud_consequences">Zulip conservará los mensajes y las cuentas, cambiará la URL y cerrará todas las sesiones en todos los dispositivos. Todos deberán volver a iniciar sesión en la nueva URL. Actualiza los clientes de la API y las integraciones. Al cerrar sesión en Rill, se eliminarán los borradores locales y la copia sin conexión de esta cuenta.</string>
-    <string name="cloud_unconfirmed">Rill no pudo confirmar el cambio a %1$s. Verifica la dirección de la organización con Zulip antes de volver a intentarlo.</string>
+    <string name="cloud_consequences">Zulip conservará los mensajes y las cuentas, cambiará la URL y cerrará todas las sesiones en todos los dispositivos. Todos deberán volver a iniciar sesión en la nueva URL. Actualiza los clientes de la API y las integraciones. Al cerrar sesión en Zurill, se eliminarán los borradores locales y la copia sin conexión de esta cuenta.</string>
+    <string name="cloud_unconfirmed">Zurill no pudo confirmar el cambio a %1$s. Verifica la dirección de la organización con Zulip antes de volver a intentarlo.</string>
     <string name="cloud_permanent">Organización convertida</string>
-    <string name="cloud_sign_in">La organización ya es permanente. Cierra la sesión de esta cuenta en Rill y vuelve a iniciar sesión en %1$s.</string>
+    <string name="cloud_sign_in">La organización ya es permanente. Cierra la sesión de esta cuenta en Zurill y vuelve a iniciar sesión en %1$s.</string>
 </resources>

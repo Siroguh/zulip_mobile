@@ -1,7 +1,7 @@
 <resources>
     <string name="offline_messages">Mensajes sin conexión</string>
     <string name="offline_demo">Prueba una copia de Recientes. La demo conserva mensajes y borradores solo en memoria hasta que salgas.</string>
-    <string name="offline_scope">Guarda en este dispositivo una copia cifrada de Recientes, incluidos los canales privados y mensajes directos. Al iniciar, Rill muestra las conversaciones guardadas y tu posición de lectura mientras se conecta.</string>
+    <string name="offline_scope">Guarda en este dispositivo una copia cifrada de Recientes, incluidos los canales privados y mensajes directos. Al iniciar, Zurill muestra las conversaciones guardadas y tu posición de lectura mientras se conecta.</string>
     <string name="launch_sync">Sincronizando · Guardado: %1$s · Solo lectura</string>
     <string name="launch_empty">No hay mensajes guardados aquí. Esperando a Zulip…</string>
     <string name="launch_dismiss">Cerrar vista previa guardada</string>
@@ -16,8 +16,8 @@
     <string name="offline_file_open">Abrir · %1$s</string>
     <string name="offline_file_remove">Quitar archivo sin conexión</string>
     <string name="offline_file_failed">No se puede leer el archivo. Quítalo y vuelve a guardarlo cuando tengas conexión.</string>
-    <string name="offline_file_export">Guardar una copia fuera de Rill</string>
-    <string name="offline_file_external">Las copias guardadas fuera de Rill se conservan cuando caduca la copia sin conexión.</string>
+    <string name="offline_file_export">Guardar una copia fuera de Zurill</string>
+    <string name="offline_file_external">Las copias guardadas fuera de Zurill se conservan cuando caduca la copia sin conexión.</string>
     <string name="update_copy">Actualizar copia</string>
     <plurals name="offline_count">
         <item quantity="one">%1$d mensaje · Guardado: %2$s</item>

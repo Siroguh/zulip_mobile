@@ -1,12 +1,12 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name">Rill</string>
+    <string name="app_name">Zurill</string>
     <string name="print_messages">Imprimir mensajes</string>
-    <string name="print_job">Mensajes de Rill</string>
+    <string name="print_job">Mensajes de Zurill</string>
     <string name="print_preview">Vista previa de impresión</string>
     <string name="print_scope">Solo se incluyen los mensajes cargados. Si necesitas más historial, carga primero los mensajes anteriores.</string>
     <string name="print_text">Android recibirá los mensajes con formato, los nombres y las horas. Se omiten los mensajes ocultos y el contenido de los spoilers.</string>
     <string name="print_images">Incluir vistas previas de imágenes</string>
-    <string name="print_images_info">Rill carga vistas previas estáticas de las imágenes subidas a Zulip y las incluye en la impresión. Se excluyen los archivos originales y las imágenes externas.</string>
+    <string name="print_images_info">Zurill carga vistas previas estáticas de las imágenes subidas a Zulip y las incluye en la impresión. Se excluyen los archivos originales y las imágenes externas.</string>
     <string name="print_images_limit">Solo se incluyen las primeras 8 imágenes distintas. Abre una conversación más corta para imprimir otras.</string>
     <string name="print_images_missing">Imágenes listas: %1$d de %2$d. Vuelve a intentarlo o continúa sin las que faltan.</string>
     <string name="print_empty">No hay texto visible para imprimir.</string>
@@ -20,7 +20,7 @@
     </plurals>
     <string name="sign_in">Iniciar sesión</string>
     <string name="sign_in_with">Iniciar sesión con %1$s</string>
-    <string name="browser_wait">Termina de iniciar sesión con %1$s en el navegador. Si Android te pregunta qué aplicación abrir, elige Rill.</string>
+    <string name="browser_wait">Termina de iniciar sesión con %1$s en el navegador. Si Android te pregunta qué aplicación abrir, elige Zurill.</string>
     <string name="browser_login_error">No se pudo verificar el inicio de sesión. Vuelve a empezar y termina en la misma organización en menos de 10 minutos.</string>
     <string name="no_browser">No se pudo abrir el navegador. Instala o habilita uno y vuelve a intentarlo.</string>
     <string name="cancel_browser">Cancelar el inicio de sesión en el navegador</string>
@@ -28,7 +28,7 @@
     <string name="use_jwt">Usar un token de acceso (JWT)</string>
     <string name="jwt_label">JSON Web Token</string>
     <string name="jwt_hint">Pega tu token de acceso</string>
-    <string name="jwt_note">Usa esta opción solo si tu organización ofrece inicio de sesión con JWT. Comprueba la dirección antes de enviar el token. Rill lo canjea por una clave de API y descarta el token.</string>
+    <string name="jwt_note">Usa esta opción solo si tu organización ofrece inicio de sesión con JWT. Comprueba la dirección antes de enviar el token. Zurill lo canjea por una clave de API y descarta el token.</string>
     <string name="jwt_invalid">Pega el token completo, con tres partes separadas por puntos.</string>
     <string name="jwt_rejected">No se pudo iniciar sesión. Comprueba que la organización acepta JWT y solicita un token nuevo para tu cuenta.</string>
     <string name="signing_in">Conectando…</string>
@@ -63,7 +63,7 @@
     <string name="password_hint">Introduce tu contraseña</string>
     <string name="show_password">Mostrar contraseña</string>
     <string name="hide_password">Ocultar contraseña</string>
-    <string name="password_note">Rill cifra tu clave de API de Zulip en este dispositivo. La contraseña solo se usa para iniciar sesión.</string>
+    <string name="password_note">Zurill cifra tu clave de API de Zulip en este dispositivo. La contraseña solo se usa para iniciar sesión.</string>
     <string name="password_error">Comprueba tu usuario o correo y tu contraseña.</string>
     <string name="address">URL de la organización</string>
     <string name="address_hint">https://tu-equipo.zulipchat.com</string>
@@ -74,7 +74,7 @@
     <string name="show_key">Mostrar clave de API</string>
     <string name="hide_key">Ocultar clave de API</string>
     <string name="find_key">¿Dónde encuentro mi clave de API?</string>
-    <string name="key_help">En la web de Zulip, abre Ajustes → Cuenta y privacidad → Gestionar tu clave de API. Verifica tu identidad y copia aquí tu clave de API personal.\n\nRill cifra los datos de tu cuenta en este dispositivo y los elimina al cerrar sesión.</string>
+    <string name="key_help">En la web de Zulip, abre Ajustes → Cuenta y privacidad → Gestionar tu clave de API. Verifica tu identidad y copia aquí tu clave de API personal.\n\nZurill cifra los datos de tu cuenta en este dispositivo y los elimina al cerrar sesión.</string>
     <string name="close">Cerrar</string>
     <string name="retry">Reintentar</string>
     <string name="address_error">Introduce la dirección HTTPS de tu organización sin ruta, por ejemplo https://equipo.zulipchat.com.</string>
@@ -97,7 +97,7 @@
     <string name="post_replies_only">Puedes responder en temas existentes, pero no iniciar uno nuevo.</string>
     <string name="post_direct_denied">Tu organización no permite mensajes directos entre estos participantes.</string>
     <string name="post_direct_start">Podrás responder aquí cuando otra persona inicie la conversación.</string>
-    <string name="post_direct_history">Solo puedes responder en conversaciones existentes. Rill no pudo verificar si hay mensajes anteriores con estos destinatarios.</string>
+    <string name="post_direct_history">Solo puedes responder en conversaciones existentes. Zurill no pudo verificar si hay mensajes anteriores con estos destinatarios.</string>
     <string name="post_check_failed">No se pudieron comprobar los permisos de envío.</string>
     <string name="send_broadcast_denied">Mensaje sin enviar. Quita la mención al canal o al tema y vuelve a intentarlo.</string>
     <string name="send_missing_channel">Mensaje sin enviar. El canal ya no existe o no está disponible.</string>
@@ -162,9 +162,9 @@
     <string name="created_without_joining">Creaste #%1$s para los suscriptores seleccionados. No te has unido.</string>
     <string name="channel_creation_unavailable">Para crear canales necesitas conectarte a un servidor de Zulip con nivel de funciones 254 o superior y obtener los permisos actuales.</string>
     <string name="channel_subscription_note">Este servidor crea canales al suscribirte. Escribe la descripción en una sola línea. Si tienes permiso, podrás añadir suscriptores y editar los permisos después de crear el canal.</string>
-    <string name="channel_subscription_review">Solo se te suscribirá a ti. Rill comprueba primero el nombre. Si alguien crea un canal con el mismo nombre al mismo tiempo, podrías unirte a ese canal. Comprueba su privacidad antes de publicar.</string>
+    <string name="channel_subscription_review">Solo se te suscribirá a ti. Zurill comprueba primero el nombre. Si alguien crea un canal con el mismo nombre al mismo tiempo, podrías unirte a ese canal. Comprueba su privacidad antes de publicar.</string>
     <string name="channel_name_taken">Ya hay un canal con este nombre. Elige otro nombre o vuelve a la lista de canales.</string>
-    <string name="channel_creation_unconfirmed">Rill no pudo confirmar la creación de #%1$s. Es posible que te hayas unido a un canal existente. Vuelve y revisa tus canales y su privacidad antes de intentarlo de nuevo.</string>
+    <string name="channel_creation_unconfirmed">Zurill no pudo confirmar la creación de #%1$s. Es posible que te hayas unido a un canal existente. Vuelve y revisa tus canales y su privacidad antes de intentarlo de nuevo.</string>
     <string name="cannot_create_channel">No tienes permiso para crear canales en esta organización.</string>
     <string name="choose_channel_access">Tus permisos han cambiado. Elige un tipo de canal disponible.</string>
     <string name="reset_channel_topics">Tus permisos han cambiado. Selecciona el valor de la organización para los temas.</string>
@@ -230,7 +230,7 @@
     <string name="channel_topics">Temas</string>
     <string name="navigation_settings">Navegación</string>
     <string name="home_view">Vista inicial</string>
-    <string name="home_view_hint">Se abre en Zulip en la web y cuando Rill no puede recuperar la última vista. Pulsa Ctrl + [ en el teclado para volver aquí.</string>
+    <string name="home_view_hint">Se abre en Zulip en la web y cuando Zurill no puede recuperar la última vista. Pulsa Ctrl + [ en el teclado para volver aquí.</string>
     <string name="escape_home">Esc vuelve a la vista inicial</string>
     <string name="go_home">Ir a la vista inicial</string>
     <string name="go_to_sent">Ir a la conversación después de enviar</string>
@@ -943,7 +943,7 @@
     <string name="open_feeds">Abrir las listas de mensajes en</string>
     <string name="in_app_browser">Abrir enlaces en la aplicación</string>
     <string name="in_app_browser_hint">Usar una pestaña del navegador predeterminado si está disponible. Si no, los sitios se abrirán en el navegador. Se aplica a todas las cuentas de este dispositivo.</string>
-    <string name="open_feeds_hint">Se aplica a todas las cuentas de este dispositivo. Los enlaces y resultados de búsqueda se abren en el mensaje seleccionado. Al reiniciarse, Rill recupera la última vista, los filtros y la posición de esta cuenta y deja en pausa el marcado automático como leído.</string>
+    <string name="open_feeds_hint">Se aplica a todas las cuentas de este dispositivo. Los enlaces y resultados de búsqueda se abren en el mensaje seleccionado. Al reiniciarse, Zurill recupera la última vista, los filtros y la posición de esta cuenta y deja en pausa el marcado automático como leído.</string>
     <string name="first_unread">Primer mensaje sin leer</string>
     <string name="first_unread_conversations">Primero sin leer en conversaciones, último en otras listas</string>
     <string name="newest_message">Mensaje más reciente</string>
@@ -1043,7 +1043,7 @@
     <string name="emoji_theme_hint">Cambia cómo ves los emojis en tu cuenta. Los que envías siguen siendo los mismos.</string>
     <string name="send_keys">Teclas de envío</string>
     <string name="enter_sends">Intro envía mensajes o guarda cambios</string>
-    <string name="send_keys_hint">Se aplica a teclados físicos en Rill y a la web de Zulip. Ctrl + Intro siempre envía o guarda. Mayús + Intro y la tecla de retorno en pantalla siempre añaden una línea.</string>
+    <string name="send_keys_hint">Se aplica a teclados físicos en Zurill y a la web de Zulip. Ctrl + Intro siempre envía o guarda. Mayús + Intro y la tecla de retorno en pantalla siempre añaden una línea.</string>
     <string name="translate_emoticons">Convertir emoticonos antes de enviar</string>
     <string name="translate_emoticons_hint">Mostrar :) como 🙂 y &lt;3 como ❤️ al enviar mensajes desde cualquier dispositivo. Se conserva el Markdown original.</string>
     <string name="reaction_names">Mostrar nombres en las reacciones</string>
@@ -1132,7 +1132,7 @@
     <string name="share_file_error">No se pudo compartir el archivo. Vuelve a intentarlo.</string>
     <string name="share_media_large">Guarda los archivos de más de %1$d MiB antes de compartirlos.</string>
     <string name="share_selection">Compartir selección</string>
-    <string name="share_to_rill">Compartir en Rill</string>
+    <string name="share_to_zurill">Compartir en Zurill</string>
     <string name="share_invalid">Comparte texto, un enlace o hasta 20 archivos con un comentario opcional. Si el texto es largo, selecciona un fragmento más corto.</string>
     <string name="share_files_count">Archivos para compartir: %1$d</string>
     <string name="share_files_review">Revisar archivos compartidos</string>
@@ -1154,7 +1154,7 @@
     <string name="upload_interrupted">Subida interrumpida. Reanúdala para continuar desde la última parte recibida por el servidor.</string>
     <string name="resume_upload">Reanudar subida</string>
     <string name="resume_upload_title">¿Reanudar la subida?</string>
-    <string name="resume_upload_note">Rill comprobará cuánto ha recibido el servidor de %1$s y continuará desde ahí. Se reutilizarán los archivos completos.</string>
+    <string name="resume_upload_note">Zurill comprobará cuánto ha recibido el servidor de %1$s y continuará desde ahí. Se reutilizarán los archivos completos.</string>
     <string name="share_choose_account">Elige la cuenta que quieres usar para este borrador.</string>
     <string name="share_sign_in">Inicia sesión para elegir dónde compartir.</string>
     <string name="share_cancel">Cancelar envío</string>
@@ -1397,7 +1397,7 @@
     <string name="deactivated_users_link">Usuarios desactivados</string>
     <string name="message_formatting">Formato de mensajes</string>
     <string name="search_operators">Operadores de búsqueda</string>
-    <string name="about_zulip">Acerca de Rill y Zulip</string>
+    <string name="about_zulip">Acerca de Zurill y Zulip</string>
     <string name="open_zulip_help">Abrir la ayuda de Zulip en el navegador</string>
     <string name="format_sample">Avances del proyecto</string>
     <string name="link_choose_account">Elige una cuenta para abrir esta conversación.</string>
@@ -1429,14 +1429,14 @@
     <string name="file_warning">¿Eliminar %1$s definitivamente? Los mensajes que enlazan a este archivo perderán el acceso. Mensajes vinculados: %2$d.</string>
     <string name="server_drafts">Borradores del servidor</string>
     <string name="draft_sync">Sincronizar borradores del servidor</string>
-    <string name="draft_sync_hint">Al hacer una pausa mientras escribes, Rill guarda el borrador automáticamente en Zulip. Al vaciar, enviar o programar la respuesta, se elimina la copia del servidor si no ha cambiado. Los borradores locales se conservan en este dispositivo.</string>
+    <string name="draft_sync_hint">Al hacer una pausa mientras escribes, Zurill guarda el borrador automáticamente en Zulip. Al vaciar, enviar o programar la respuesta, se elimina la copia del servidor si no ha cambiado. Los borradores locales se conservan en este dispositivo.</string>
     <string name="draft_sync_open_hint">Al abrir un borrador con destino, cualquier respuesta distinta se conserva en Borradores locales. Los cambios posteriores se sincronizan con Zulip.</string>
     <string name="draft_sync_available">Revisar borradores del servidor para esta conversación</string>
     <string name="draft_sync_conflict">El borrador del servidor es distinto o se eliminó. Tus cambios siguen aquí. Revisa los borradores del servidor antes de continuar.</string>
     <string name="draft_sync_unavailable">No se pudieron consultar los borradores del servidor. Tus cambios siguen aquí.</string>
     <string name="draft_sync_unconfirmed">No se pudo confirmar el guardado. Tus cambios siguen aquí. Revisa los borradores del servidor antes de guardar otra copia.</string>
     <string name="stop_draft_sync">¿Desactivar la sincronización de borradores?</string>
-    <string name="stop_draft_sync_detail">Zulip eliminará definitivamente todos los borradores del servidor de esta cuenta, incluidos los guardados desde otros dispositivos. Reactivar la sincronización no los recuperará. Se conservarán los borradores locales de Rill y los fragmentos guardados.</string>
+    <string name="stop_draft_sync_detail">Zulip eliminará definitivamente todos los borradores del servidor de esta cuenta, incluidos los guardados desde otros dispositivos. Reactivar la sincronización no los recuperará. Se conservarán los borradores locales de Zurill y los fragmentos guardados.</string>
     <string name="delete_server_drafts">Eliminar borradores del servidor</string>
     <string name="local_drafts">Borradores locales</string>
     <string name="local_drafts_count">Borradores locales · %1$d</string>
@@ -1459,7 +1459,7 @@
     <string name="local_drafts_hint">Al eliminar aquí o cerrar sesión solo se quitan las copias locales. Consulta las copias sincronizadas en Borradores del servidor.</string>
     <string name="demo_drafts_hint">Los borradores se conservan hasta que salgas de la demo.</string>
     <string name="discard_draft">¿Eliminar este borrador local?</string>
-    <string name="draft_save_failed">No se pudieron guardar los cambios en este dispositivo. Mantén Rill abierto y vuelve a intentarlo.</string>
+    <string name="draft_save_failed">No se pudieron guardar los cambios en este dispositivo. Mantén Zurill abierto y vuelve a intentarlo.</string>
     <string name="saved_snippets">Fragmentos guardados</string>
     <string name="filter_snippets">Filtrar por título del fragmento</string>
     <string name="new_draft">Nuevo borrador</string>
@@ -1627,7 +1627,7 @@
     <string name="clear_chat">Limpiar</string>
     <string name="delete_chat">Eliminar chat</string>
     <string name="confirm_chat_deletion">¿Eliminar los mensajes para todos?</string>
-    <string name="delete_direct_history">Rill comprobará que puedes borrar todo el historial antes de empezar. En chats largos, el borrado puede tardar. Los mensajes que lleguen durante el borrado se conservarán.</string>
+    <string name="delete_direct_history">Zurill comprobará que puedes borrar todo el historial antes de empezar. En chats largos, el borrado puede tardar. Los mensajes que lleguen durante el borrado se conservarán.</string>
     <string name="delete_topic_history">Zulip eliminará todos los mensajes a los que tienes acceso en este tema, incluidos los antiguos.</string>
     <string name="chat_deletion_warning">La eliminación es definitiva para todos. Si se interrumpe el proceso, los mensajes eliminados no se podrán recuperar. Tus borradores sin enviar seguirán en este dispositivo.</string>
     <string name="deleting_chat">Eliminando mensajes…</string>

@@ -3,8 +3,8 @@
     <string name="organization_language">Idioma de la organización</string>
     <string name="language_search">Buscar idiomas</string>
     <string name="current_language">Actual: %1$s</string>
-    <string name="language_hint">Cambia el idioma de Zulip en la web y el escritorio, los avisos por correo y los mensajes automáticos que recibes. Para los menús de esta aplicación usa Idioma de Rill.</string>
-    <string name="app_language">Idioma de Rill</string>
+    <string name="language_hint">Cambia el idioma de Zulip en la web y el escritorio, los avisos por correo y los mensajes automáticos que recibes. Para los menús de esta aplicación usa Idioma de Zurill.</string>
+    <string name="app_language">Idioma de Zurill</string>
     <string name="app_language_hint">Se aplica a todas las cuentas de este dispositivo. El idioma de Zulip se mantiene.</string>
     <string name="zulip_language">Idioma de Zulip</string>
     <string name="organization_language_hint">Cambia el idioma de los avisos automáticos de canales y los correos de invitación. Las cuentas nuevas lo usarán si Zulip no detecta una preferencia. Los miembros actuales conservan sus ajustes personales.</string>

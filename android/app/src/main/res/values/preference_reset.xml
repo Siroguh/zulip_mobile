@@ -13,5 +13,5 @@
     <string name="reset_apply">Apply default</string>
     <string name="reset_accepted">Zulip accepted the reset. It doesn’t report how many accounts changed.</string>
     <string name="reset_changed">The default, user list or your access may have changed. Go back and review the current settings.</string>
-    <string name="reset_uncertain">Rill couldn’t confirm the reset. Check with an affected user before trying again.</string>
+    <string name="reset_uncertain">Zurill couldn’t confirm the reset. Check with an affected user before trying again.</string>
 </resources>

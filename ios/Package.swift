@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "RillCore",
+    name: "ZurillCore",
     platforms: [.iOS(.v17), .macOS(.v14)],
-    products: [.library(name: "RillCore", targets: ["RillCore"])],
+    products: [.library(name: "ZurillCore", targets: ["ZurillCore"])],
     dependencies: [.package(url: "https://github.com/scinfu/SwiftSoup.git", exact: "2.15.1")],
     targets: [
-        .target(name: "RillCore", dependencies: ["SwiftSoup"]),
-        .testTarget(name: "RillCoreTests", dependencies: ["RillCore"])
+        .target(name: "ZurillCore", dependencies: ["SwiftSoup"]),
+        .testTarget(name: "ZurillCoreTests", dependencies: ["ZurillCore"])
     ]
 )

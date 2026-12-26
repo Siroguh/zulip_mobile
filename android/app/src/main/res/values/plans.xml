@@ -9,6 +9,6 @@
     <string name="plan_education">Request education pricing</string>
     <string name="plan_pending">View pending sponsorship request</string>
     <string name="plan_check_failed">Couldn’t check access to plans and billing.</string>
-    <string name="plan_browser_note">Check that you’re signed in to the same account in your browser. Rill opens this page without sending your credentials. Complete any changes there.</string>
+    <string name="plan_browser_note">Check that you’re signed in to the same account in your browser. Zurill opens this page without sending your credentials. Complete any changes there.</string>
     <string name="plan_remote_note">Your server may share your email address and organization details with Zulip’s billing service.</string>
 </resources>

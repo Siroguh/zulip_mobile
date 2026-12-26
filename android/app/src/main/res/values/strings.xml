@@ -1,12 +1,12 @@
 <resources>
-    <string name="app_name">Rill</string>
+    <string name="app_name">Zurill</string>
     <string name="print_messages">Print messages</string>
-    <string name="print_job">Rill messages</string>
+    <string name="print_job">Zurill messages</string>
     <string name="print_preview">Print preview</string>
     <string name="print_scope">Only loaded messages are included. Load older messages first if you need more history.</string>
     <string name="print_text">Android will receive the formatted messages, names and times. Hidden messages and spoiler contents are omitted.</string>
     <string name="print_images">Include image previews</string>
-    <string name="print_images_info">Rill loads still previews of Zulip uploads and includes them in the print job. Original files and external images stay out.</string>
+    <string name="print_images_info">Zurill loads still previews of Zulip uploads and includes them in the print job. Original files and external images stay out.</string>
     <string name="print_images_limit">Only the first 8 different images can be included. Open a shorter conversation to print others.</string>
     <string name="print_images_missing">Images ready: %1$d of %2$d. Retry or continue without the missing images.</string>
     <string name="print_empty">No visible message text to print.</string>
@@ -19,7 +19,7 @@
     </plurals>
     <string name="sign_in">Sign In</string>
     <string name="sign_in_with">Sign in with %1$s</string>
-    <string name="browser_wait">Finish signing in with %1$s in your browser. If Android asks which app to open, choose Rill.</string>
+    <string name="browser_wait">Finish signing in with %1$s in your browser. If Android asks which app to open, choose Zurill.</string>
     <string name="browser_login_error">Couldn’t verify this sign-in. Start again and finish in the same organization within 10 minutes.</string>
     <string name="no_browser">Couldn’t open a browser. Install or enable a web browser and try again.</string>
     <string name="cancel_browser">Cancel browser sign-in</string>
@@ -27,7 +27,7 @@
     <string name="use_jwt">Use a sign-in token (JWT)</string>
     <string name="jwt_label">JSON Web Token</string>
     <string name="jwt_hint">Paste your sign-in token</string>
-    <string name="jwt_note">Use this only if your organization provides JWT sign-in. Check the address above before sending your token. Rill exchanges it for an API key and does not save the token.</string>
+    <string name="jwt_note">Use this only if your organization provides JWT sign-in. Check the address above before sending your token. Zurill exchanges it for an API key and does not save the token.</string>
     <string name="jwt_invalid">Paste the complete token, with three parts separated by dots.</string>
     <string name="jwt_rejected">Sign-in failed. Check that this organization accepts JWTs and request a fresh token for your account.</string>
     <string name="signing_in">Connecting…</string>
@@ -62,7 +62,7 @@
     <string name="password_hint">Enter your password</string>
     <string name="show_password">Show password</string>
     <string name="hide_password">Hide password</string>
-    <string name="password_note">Rill encrypts your Zulip API key on this device. Your password is only used to sign in.</string>
+    <string name="password_note">Zurill encrypts your Zulip API key on this device. Your password is only used to sign in.</string>
     <string name="password_error">Check your username or email and password.</string>
     <string name="address">Organization URL</string>
     <string name="address_hint">https://your-team.zulipchat.com</string>
@@ -73,7 +73,7 @@
     <string name="show_key">Show API key</string>
     <string name="hide_key">Hide API key</string>
     <string name="find_key">Where do I find my API key?</string>
-    <string name="key_help">In the Zulip web app, open Settings → Account &amp; privacy → Manage your API key. Verify your identity, then copy your personal API key here.\n\nRill encrypts your account details on this device. Signing out removes them.</string>
+    <string name="key_help">In the Zulip web app, open Settings → Account &amp; privacy → Manage your API key. Verify your identity, then copy your personal API key here.\n\nZurill encrypts your account details on this device. Signing out removes them.</string>
     <string name="close">Close</string>
     <string name="retry">Retry</string>
     <string name="address_error">Enter your organization’s HTTPS address without a path, for example https://team.zulipchat.com.</string>
@@ -96,7 +96,7 @@
     <string name="post_replies_only">You can reply to existing topics, but can’t start a new one.</string>
     <string name="post_direct_denied">Your organization doesn’t allow direct messages between these participants.</string>
     <string name="post_direct_start">You can reply here once someone else starts this conversation.</string>
-    <string name="post_direct_history">You can only reply to existing conversations. Rill couldn’t verify earlier messages with these recipients.</string>
+    <string name="post_direct_history">You can only reply to existing conversations. Zurill couldn’t verify earlier messages with these recipients.</string>
     <string name="post_check_failed">Couldn’t check posting permissions.</string>
     <string name="send_broadcast_denied">Message not sent. Remove the channel or topic mention and try again.</string>
     <string name="send_missing_channel">Message not sent. This channel no longer exists or is inaccessible.</string>
@@ -160,9 +160,9 @@
     <string name="created_without_joining">You created #%1$s for the selected subscribers. You haven’t joined it.</string>
     <string name="channel_creation_unavailable">Channel creation requires a connection to a Zulip server at feature level 254 or newer and current permission settings.</string>
     <string name="channel_subscription_note">This server creates channels by subscribing you. Use a single line for the description. You can add other subscribers and edit permissions after creation if you have access.</string>
-    <string name="channel_subscription_review">Only you will be subscribed. Rill checks the name first. If someone creates a channel with the same name at the same time, you may join theirs instead. Check its privacy before posting.</string>
+    <string name="channel_subscription_review">Only you will be subscribed. Zurill checks the name first. If someone creates a channel with the same name at the same time, you may join theirs instead. Check its privacy before posting.</string>
     <string name="channel_name_taken">A channel already uses this name. Choose another name or go back to browse channels.</string>
-    <string name="channel_creation_unconfirmed">Rill couldn’t confirm creation of #%1$s. You may have joined an existing channel. Go back and check your channels and their privacy before trying again.</string>
+    <string name="channel_creation_unconfirmed">Zurill couldn’t confirm creation of #%1$s. You may have joined an existing channel. Go back and check your channels and their privacy before trying again.</string>
     <string name="cannot_create_channel">You don’t have permission to create channels in this organization.</string>
     <string name="choose_channel_access">Your permissions changed. Choose an available channel type.</string>
     <string name="reset_channel_topics">Your permissions changed. Select Organization default for topics.</string>
@@ -228,7 +228,7 @@
     <string name="channel_topics">Topics</string>
     <string name="navigation_settings">Navigation</string>
     <string name="home_view">Home view</string>
-    <string name="home_view_hint">Opens on Zulip web and when Rill can’t reopen your last view. Press Ctrl + [ on a keyboard to return here.</string>
+    <string name="home_view_hint">Opens on Zulip web and when Zurill can’t reopen your last view. Press Ctrl + [ on a keyboard to return here.</string>
     <string name="escape_home">Esc goes to the home view</string>
     <string name="go_home">Go to home view</string>
     <string name="go_to_sent">Automatically go to the conversation after sending</string>
@@ -942,7 +942,7 @@
     <string name="open_feeds">Open message feeds at</string>
     <string name="in_app_browser">Open links in the app</string>
     <string name="in_app_browser_hint">Use a tab from your default browser when supported. Otherwise, websites open in the browser. Applies to all accounts on this device.</string>
-    <string name="open_feeds_hint">Applies to all accounts on this device. Links and search results open at the selected message. On restart, Rill restores your last view, filters and position for this account with automatic reading paused.</string>
+    <string name="open_feeds_hint">Applies to all accounts on this device. Links and search results open at the selected message. On restart, Zurill restores your last view, filters and position for this account with automatic reading paused.</string>
     <string name="first_unread">First unread message</string>
     <string name="first_unread_conversations">First unread in conversations, newest in other feeds</string>
     <string name="newest_message">Newest message</string>
@@ -1042,7 +1042,7 @@
     <string name="emoji_theme_hint">Changes how you see emoji across your account. The emoji you send stay the same.</string>
     <string name="send_keys">Send message keys</string>
     <string name="enter_sends">Enter sends a message or saves an edit</string>
-    <string name="send_keys_hint">This setting applies to physical keyboards in Rill and to Zulip on the web. Ctrl + Enter always sends or saves. Shift + Enter and the on-screen return key always add a new line.</string>
+    <string name="send_keys_hint">This setting applies to physical keyboards in Zurill and to Zulip on the web. Ctrl + Enter always sends or saves. Shift + Enter and the on-screen return key always add a new line.</string>
     <string name="translate_emoticons">Convert emoticons before sending</string>
     <string name="translate_emoticons_hint">Show :) as 🙂 and &lt;3 as ❤️ in messages you send from any device. Your original Markdown stays intact.</string>
     <string name="reaction_names">Show names on reactions</string>
@@ -1131,7 +1131,7 @@
     <string name="share_file_error">Couldn’t share this file. Try again.</string>
     <string name="share_media_large">Files over %1$d MiB need to be saved before sharing.</string>
     <string name="share_selection">Share selection</string>
-    <string name="share_to_rill">Share to Rill</string>
+    <string name="share_to_zurill">Share to Zurill</string>
     <string name="share_invalid">Share text, a link or up to 20 files with an optional caption. If the text is long, select a shorter excerpt.</string>
     <string name="share_files_count">Files to share: %1$d</string>
     <string name="share_files_review">Review shared files</string>
@@ -1153,7 +1153,7 @@
     <string name="upload_interrupted">Upload interrupted. Resume to continue from the last part the server received.</string>
     <string name="resume_upload">Resume upload</string>
     <string name="resume_upload_title">Resume upload?</string>
-    <string name="resume_upload_note">Rill will check how much of %1$s the server received and continue from there. Completed files will be reused.</string>
+    <string name="resume_upload_note">Zurill will check how much of %1$s the server received and continue from there. Completed files will be reused.</string>
     <string name="share_choose_account">Choose the account to use for this draft.</string>
     <string name="share_sign_in">Sign in to choose where to share.</string>
     <string name="share_cancel">Cancel sharing</string>
@@ -1396,7 +1396,7 @@
     <string name="deactivated_users_link">Deactivated users</string>
     <string name="message_formatting">Message formatting</string>
     <string name="search_operators">Search operators</string>
-    <string name="about_zulip">About Rill and Zulip</string>
+    <string name="about_zulip">About Zurill and Zulip</string>
     <string name="open_zulip_help">Open Zulip help in browser</string>
     <string name="format_sample">Project update</string>
     <string name="link_choose_account">Choose an account to open this conversation.</string>
@@ -1428,14 +1428,14 @@
     <string name="file_warning">Permanently delete %1$s? Messages linking to this file will lose access. Linked messages: %2$d.</string>
     <string name="server_drafts">Server drafts</string>
     <string name="draft_sync">Synchronize server drafts</string>
-    <string name="draft_sync_hint">Rill automatically saves messages you’re writing to Zulip after a pause. Clearing, sending or scheduling a reply also removes its unchanged server copy. Your local drafts stay on this device.</string>
+    <string name="draft_sync_hint">Zurill automatically saves messages you’re writing to Zulip after a pause. Clearing, sending or scheduling a reply also removes its unchanged server copy. Your local drafts stay on this device.</string>
     <string name="draft_sync_open_hint">Opening an addressed draft keeps a different reply in Local drafts. Further edits sync with Zulip.</string>
     <string name="draft_sync_available">Review server drafts for this conversation</string>
     <string name="draft_sync_conflict">The server draft differs or was removed. Your edits are still here. Review server drafts before continuing.</string>
     <string name="draft_sync_unavailable">Couldn’t check server drafts. Your edits are still here.</string>
     <string name="draft_sync_unconfirmed">Save unconfirmed. Your edits are still here. Check server drafts before saving another copy.</string>
     <string name="stop_draft_sync">Turn off draft synchronization?</string>
-    <string name="stop_draft_sync_detail">Zulip will permanently delete all server drafts for this account, including drafts saved from other devices. Turning synchronization back on cannot restore them. Local drafts in Rill and saved snippets will be kept.</string>
+    <string name="stop_draft_sync_detail">Zulip will permanently delete all server drafts for this account, including drafts saved from other devices. Turning synchronization back on cannot restore them. Local drafts in Zurill and saved snippets will be kept.</string>
     <string name="delete_server_drafts">Delete server drafts</string>
     <string name="local_drafts">Local drafts</string>
     <string name="local_drafts_count">Local drafts · %1$d</string>
@@ -1458,7 +1458,7 @@
     <string name="local_drafts_hint">Deleting here or signing out removes local copies only. Check Server drafts for synchronized copies.</string>
     <string name="demo_drafts_hint">These drafts last until you leave the demo.</string>
     <string name="discard_draft">Delete this local draft?</string>
-    <string name="draft_save_failed">Couldn’t save draft changes on this device. Keep Rill open and retry.</string>
+    <string name="draft_save_failed">Couldn’t save draft changes on this device. Keep Zurill open and retry.</string>
     <string name="saved_snippets">Saved snippets</string>
     <string name="filter_snippets">Filter by snippet title</string>
     <string name="new_draft">New draft</string>
@@ -1626,7 +1626,7 @@
     <string name="clear_chat">Clear</string>
     <string name="delete_chat">Delete chat</string>
     <string name="confirm_chat_deletion">Delete messages for everyone?</string>
-    <string name="delete_direct_history">Rill will check that you can delete the entire history before it starts. Clearing a long chat can take time. Messages that arrive during deletion will stay in the chat.</string>
+    <string name="delete_direct_history">Zurill will check that you can delete the entire history before it starts. Clearing a long chat can take time. Messages that arrive during deletion will stay in the chat.</string>
     <string name="delete_topic_history">Zulip will delete all messages you can access in this topic, including older messages.</string>
     <string name="chat_deletion_warning">Deletion is permanent for everyone. If it stops partway through, deleted messages can’t be recovered. Your unsent drafts will stay on this device.</string>
     <string name="deleting_chat">Deleting messages…</string>

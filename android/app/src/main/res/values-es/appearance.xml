@@ -10,7 +10,7 @@
     <string name="message_text_preview">Vista previa del mensaje</string>
     <string name="message_text_values">Tamaño de letra: %1$d %%, interlineado: %2$d %%</string>
     <string name="message_text_sample">¡Hasta mañana!\nLlevaré los bocetos.</string>
-    <string name="message_text_hint">Rill usa el tamaño de letra de Android. Estos ajustes se aplican a todas las cuentas de este dispositivo.</string>
+    <string name="message_text_hint">Zurill usa el tamaño de letra de Android. Estos ajustes se aplican a todas las cuentas de este dispositivo.</string>
     <string name="message_text_reset">Restablecer el tamaño y el interlineado de los mensajes</string>
     <string name="web_font_size">Tamaño de letra</string>
     <string name="font_px">%1$d px</string>
@@ -33,7 +33,7 @@
     <string name="user_list_left">Mostrar usuarios a la izquierda en ventanas estrechas</string>
     <string name="hide_inactive_channels">Ocultar canales inactivos</string>
     <string name="inactive_channels">Canales inactivos</string>
-    <string name="inactive_channels_hint">También se aplica a Canales en Rill. El modo automático oculta los canales inactivos si perteneces a 20 o más. Los canales fijados y los que tienen mensajes sin leer siguen visibles.</string>
+    <string name="inactive_channels_hint">También se aplica a Canales en Zurill. El modo automático oculta los canales inactivos si perteneces a 20 o más. Los canales fijados y los que tienen mensajes sin leer siguen visibles.</string>
     <string name="right_click_actions">Abrir acciones del mensaje con el botón derecho</string>
     <string name="hide_ai">Ocultar funciones de IA</string>
 </resources>

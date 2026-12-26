@@ -1,13 +1,15 @@
 <resources>
-    <string name="rill_version">Rill %1$s</string>
-    <string name="rill_installed">Rill %1$s · Versión instalada</string>
-    <string name="rill_planned">Novedades previstas para Rill %1$s</string>
-    <string name="rill_version_unavailable">Rill · Versión no disponible</string>
+    <string name="zurill_version">Zurill %1$s</string>
+    <string name="zurill_installed">Zurill %1$s · Versión instalada</string>
+    <string name="zurill_planned">Novedades previstas para Zurill %1$s</string>
+    <string name="zurill_version_unavailable">Zurill · Versión no disponible</string>
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Notas de la versión</string>
 
+    <string name="release_0118_zurill">Busca el lince en el nuevo icono de Zurill. Zurill se instala por separado. Vuelve a iniciar sesión para ver tus conversaciones. Los borradores locales y los ajustes se quedan en la aplicación anterior.</string>
+
     <string name="release_0117_diagrams">Los diagramas Mermaid aparecen más rápido y se conservan en memoria al desplazarte por el chat. Al ampliar o compartir se usa el dibujo completo con los colores personalizados de la gráfica.</string>
-    <string name="release_0117_tables">Rill reconoce las tablas Markdown en bloques de código sin lenguaje, también en las respuestas de bots. Puedes consultar el texto original.</string>
+    <string name="release_0117_tables">Zurill reconoce las tablas Markdown en bloques de código sin lenguaje, también en las respuestas de bots. Puedes consultar el texto original.</string>
 
     <string name="release_0116_clear">Los administradores y propietarios pueden elegir «Limpiar» en un chat directo o tema, o «Eliminar chat» desde la lista. Una sola confirmación borra el historial para todos de forma definitiva, según los permisos de Zulip. Los borradores sin enviar se conservan en este dispositivo.</string>
     <string name="release_0115_lock_screen">En «Avisos en este teléfono» puedes mostrar el remitente, el destino y la vista previa del mensaje en la pantalla de bloqueo. Se activa por cuenta y respeta los ajustes de privacidad de Android.</string>
@@ -28,7 +30,7 @@
     <string name="release_0111_offline">Reproduce sin conexión los archivos guardados: GIF, WebP animados y animaciones SVG sin recursos externos. Los archivos Markdown guardados solo muestran las imágenes que también hayas guardado.</string>
 
     <string name="release_0110_uploads">Ve imágenes, GIF y archivos SVG sin recursos externos en mensajes de personas y bots, incluso cuando Zulip no genera una miniatura.</string>
-    <string name="release_0110_bots">Rill identifica a los bots en mensajes directos y perfiles. Solo muestra el estado de conexión cuando confirma que la cuenta pertenece a una persona.</string>
+    <string name="release_0110_bots">Zurill identifica a los bots en mensajes directos y perfiles. Solo muestra el estado de conexión cuando confirma que la cuenta pertenece a una persona.</string>
     <string name="release_0110_math">Lee ecuaciones complejas, como matrices y funciones por tramos, con KaTeX en tu dispositivo. Toca una ecuación para ver su código LaTeX.</string>
     <string name="release_0110_writer">Escribir con OpenCode ahora tiene un formulario compacto. Toca el avión de papel para generar un borrador. Mantén pulsado un icono para ver su nombre.</string>
 
@@ -37,7 +39,7 @@
     <string name="release_019_help">Abre Ayuda desde Cuenta para contactar con el equipo de Zulip, consultar las guías de integraciones o enviar comentarios.</string>
     <string name="release_019_channels">Crea canales en servidores de Zulip con niveles de funcionalidad del 254 al 416. Revisa los ajustes antes de suscribirte y añade a otras personas después de crear el canal.</string>
 
-    <string name="release_018_about">Abre «Acerca de Rill y Zulip» para consultar ambas versiones y leer las novedades.</string>
+    <string name="release_018_about">Abre «Acerca de Zurill y Zulip» para consultar ambas versiones y leer las novedades.</string>
     <string name="release_018_account">Verifica tu identidad para exportar tu archivo zuliprc personal.</string>
     <string name="release_018_groups">Filtra el directorio para ver tus grupos, los roles o los grupos a los que puedes unirte. Revisa y retira los permisos de organización, canal y grupo asignados a un rol o grupo de usuarios.</string>
     <string name="release_018_people">Muestra las cuentas importadas por separado y ordena a las personas por rol, correo visible, ID de usuario o última actividad. Busca por correo visible entre los suscriptores de un canal y los invitados iniciales.</string>

@@ -1,8 +1,10 @@
-# Rill to-do
+# Zurill to-do
 
 ## High priority
 
-- [x] Compare complete native Mermaid alternatives on Android independently of Rill, including first paint, scrolling, zoom and exports.
+- [x] Rename the app to Zurill with a new Android application ID and no migration from previous installations.
+- [x] Use the lynx symbol and custom lowercase Zurill lettering for the app icons, sign-in screen and notifications.
+- [x] Compare complete native Mermaid alternatives on Android independently of Zurill, including first paint, scrolling, zoom and exports.
 - [x] Evaluate Botiverse Mermaid Native with Android Compose and vector export in the independent comparison.
 - [x] Evaluate Merfolk with Android Canvas and vector export in the independent comparison.
 - [x] Evaluate Maradona with native Android rendering and vector export in the independent comparison.
@@ -56,7 +58,7 @@
 - [x] Reuse downloaded history around the first unread message after checking its position with Zulip.
 - [x] Refresh changed search results without downloading the entire visible page again.
 - [x] Apply edits, deletions and moves to loaded conversations without reloading history or losing the reading position.
-- [x] Restore the last feed or search with its filters and scroll position after restarting Rill.
+- [x] Restore the last feed or search with its filters and scroll position after restarting Zurill.
 - [x] Find older DMs and group conversations without loading pages of recent messages first.
 - [x] Read direct messages across all conversations in chronological order from the first unread message.
 - [x] Find channels, topics and direct conversations in a single search beyond recently loaded messages.
@@ -86,7 +88,7 @@
 - [x] Encrypt each account’s credentials, drafts, interrupted sends and offline history on the device.
 - [x] Restore encrypted messages, channels, topics and reading positions on launch, then sync changes in the background.
 - [x] Keep unread counts up to date across signed-in accounts.
-- [x] Sync messages, reactions, read markers, subscriptions and settings while Rill is open.
+- [x] Sync messages, reactions, read markers, subscriptions and settings while Zurill is open.
 - [x] Reuse recent conversations, channel feeds, topic lists and DM history while connected.
 - [x] Reopen server drafts, snippets, scheduled messages, reminders and uploads without waiting for another download.
 - [x] Reuse people and group lists while connected. Recheck permissions before saving changes.
@@ -156,7 +158,7 @@
 - [x] Select and delete multiple server drafts without disabling draft synchronization.
 - [x] Open personal settings, organization settings, invitations and help from Zulip links.
 - [x] Preview and choose a notification sound for each account on this phone.
-- [x] Adjust message text size and line spacing in Rill.
+- [x] Adjust message text size and line spacing in Zurill.
 - [x] Browse web-public channels and topics as a spectator before signing in.
 - [x] Show the organization icon and description beside its name before sign-in.
 - [x] Export a personal zuliprc file after verifying the account holder’s identity.
@@ -167,11 +169,11 @@
 - [x] Manage embedded bots and their service settings on servers that offer them.
 - [x] Open plan management, upgrades and sponsorship requests for authorized accounts.
 - [x] Show the expiry date of a Zulip Cloud demo organization and offer conversion to a permanent organization.
-- [x] Show the installed Rill version and release notes alongside the Zulip server version.
-- [x] Translate Rill’s menus, dialogs and accessibility labels into Spanish.
+- [x] Show the installed Zurill version and release notes alongside the Zulip server version.
+- [x] Translate Zurill’s menus, dialogs and accessibility labels into Spanish.
 - [x] Support JWT authentication.
 - [x] Guide new users through finding channels, reading Inbox, starting DMs and setting up a profile.
-- [x] Choose Rill’s theme, language and automatic image playback on this device.
+- [x] Choose Zurill’s theme, language and automatic image playback on this device.
 - [x] Choose the language of automated messages and notification emails.
 - [x] Configure the home view, channel opening behavior, topic order and unread badges.
 - [x] Browse, pin, mute and color channels and configure notification overrides.

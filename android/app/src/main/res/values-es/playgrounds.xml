@@ -21,7 +21,7 @@
     <string name="playground_add_scope">Todos los miembros de la organización podrán abrir bloques de código de este lenguaje en el sitio. Al abrir el enlace se comparte todo el bloque con el sitio.</string>
     <string name="playground_remove_scope">Toda la organización perderá este acceso directo. Los mensajes existentes conservarán su código.</string>
     <string name="playground_reset">Zulip también quitará %1$s como lenguaje predeterminado de la organización y no dejará ninguno, aunque otro entorno lo use.</string>
-    <string name="playground_unsupported">Rill no puede abrir esta plantilla.</string>
+    <string name="playground_unsupported">Zurill no puede abrir esta plantilla.</string>
     <string name="open_playground">Abrir en entorno de pruebas</string>
     <string name="playground_browser">Abrir en el navegador</string>
     <string name="playground_share">Al abrir el sitio compartirás todo el bloque de código en el enlace. El enlace podría quedar en el historial del navegador.</string>

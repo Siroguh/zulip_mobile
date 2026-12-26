@@ -17,7 +17,7 @@
     <string name="writer_generate">Generate draft</string>
     <string name="writer_pick_images">Choose images for OpenCode</string>
     <string name="writer_pick_files">Choose files for OpenCode</string>
-    <string name="writer_flow">Generate sends your instruction and selected files to this OpenCode server and its model. Rill leaves out your Zulip draft and chat.</string>
+    <string name="writer_flow">Generate sends your instruction and selected files to this OpenCode server and its model. Zurill leaves out your Zulip draft and chat.</string>
     <string name="writer_demo_flow">Generate runs locally in the demo and returns copies of your selected files.</string>
     <string name="writer_limits">File limit: %1$d · %2$d MiB total</string>
     <string name="writer_inputs">Files for OpenCode</string>
@@ -25,12 +25,12 @@
     <string name="writer_enlarge">Enlarge preview</string>
     <string name="writer_shrink">Shrink preview</string>
     <string name="writer_no_preview">Preview unavailable</string>
-    <string name="writer_save">Save a copy of %1$s outside Rill</string>
+    <string name="writer_save">Save a copy of %1$s outside Zurill</string>
     <string name="writer_select">Select %1$s for upload review</string>
     <string name="writer_stage">Review selected files for the Zulip draft</string>
-    <string name="writer_review_files">Save copies outside Rill, or select files and tap the paperclip. Confirm the upload to Zulip on the next screen. Send the message separately.</string>
+    <string name="writer_review_files">Save copies outside Zurill, or select files and tap the paperclip. Confirm the upload to Zulip on the next screen. Send the message separately.</string>
     <string name="writer_text_only">Insert only the text?</string>
-    <string name="writer_text_warning">Inserting text clears this reply and its files from Rill. Save or attach any files you need first.</string>
+    <string name="writer_text_warning">Inserting text clears this reply and its files from Zurill. Save or attach any files you need first.</string>
     <string name="writer_omitted">Some files were unavailable, unsupported or over the limit. For new files, ask OpenCode to save them in its working folder and name them in the reply.</string>
     <string name="writer_limit_error">This selection exceeds the file count or size limit. Choose fewer or smaller files.</string>
     <string name="writer_picker_error">Couldn’t open the Android picker. Try again.</string>

@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="152dp" android:height="44dp" android:viewportWidth="3244" android:viewportHeight="940">
+    <group android:translateY="50" android:scaleX="8.3" android:scaleY="8.3">
+        <path android:fillColor="#161616" android:fillType="evenOdd"
+            android:pathData="M5 8L34 24Q50 20 66 24L95 8V54Q95 86 50 96Q5 86 5 54Z M18 46Q42 45 42 65Q22 65 18 46Z M82 46Q58 45 58 65Q78 65 82 46Z" />
+    </group>
+    <group android:translateX="1000" android:translateY="120">
+        <path android:fillColor="#161616" android:pathData="M0 204H466V316L168 590H486L412 700H0V588L297 314H0Z" />
+        <path android:fillColor="#161616" android:pathData="M729 708Q671 708 627.5 681.5Q584 655 560 608Q536 561 536 500L536 204L662 204L662 490Q662 546 689.5 574Q717 602 768 602Q826 602 858 563.5Q890 525 890 456L890 204L1016 204L1016 700L892 700L892 635L874 635Q862 660 829 684Q796 708 729 708Z" />
+        <path android:fillColor="#161616" android:pathData="M1102 700L1102 204L1226 204L1226 260L1244 260Q1255 230 1280.5 216Q1306 202 1340 202L1400 202L1400 314L1338 314Q1290 314 1259 339.5Q1228 365 1228 418L1228 700Z" />
+        <path android:fillColor="#161616" android:pathData="M1478 700V204H1604V700Z M1466 0H1634L1576 142H1466Z" />
+        <path android:fillColor="#161616" android:pathData="M1708 0H1834V700H1708Z M1936 0H2062V584H2224L2146 700H1936Z" />
+    </group>
+</vector>

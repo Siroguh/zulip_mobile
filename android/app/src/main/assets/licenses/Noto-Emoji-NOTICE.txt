@@ -1,7 +1,7 @@
 Noto Emoji graphics © Google LLC and contributors.
 https://github.com/googlefonts/noto-emoji/tree/v2.048
 
-Rill selects the Zulip catalog from emoji-datasource-google 16.0.0 and converts
+Zurill selects the Zulip catalog from emoji-datasource-google 16.0.0 and converts
 the 64 px PNGs to lossless WebP. Image resources are distributed under Apache
 License 2.0 (see Material-Symbols-Apache-2.0.txt); the upstream font license
 is included in Noto-Emoji-OFL.txt. Region flags are public domain or exempt:

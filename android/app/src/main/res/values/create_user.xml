@@ -3,7 +3,7 @@
     <string name="create_user_permission">This creates a member account immediately. Zulip requires separate permission to create users. To let someone choose their own password, send an invitation instead.</string>
     <string name="create_user_demo">Use a made-up email and password. Demo accounts only exist in this session.</string>
     <string name="create_user_review">Review account</string>
-    <string name="create_user_confirm">Create this member account now? Share the initial password securely with the new member. Rill won’t save it.</string>
+    <string name="create_user_confirm">Create this member account now? Share the initial password securely with the new member. Zurill won’t save it.</string>
     <string name="create_user_success">Account created</string>
     <string name="create_user_id">Member #%1$d</string>
     <string name="create_user_find">Show in directory</string>

@@ -7,12 +7,12 @@
 -dontwarn java.awt.HeadlessException
 -dontwarn java.awt.Window
 # Keep enum names used by previously stored account settings and wire values.
--keepclassmembers enum chat.rill.** { *; }
+-keepclassmembers enum chat.zurill.** { *; }
 
 # Fail the build if a debug entry point is retained in the optimized program.
--checkdiscard class chat.rill.android.account.LocalWorkspaceKt
--checkdiscard class chat.rill.server.Demo**
--checkdiscard class chat.rill.core.MemoryFiles
--checkdiscard class chat.rill.android.account.SessionModel {
+-checkdiscard class chat.zurill.android.account.LocalWorkspaceKt
+-checkdiscard class chat.zurill.server.Demo**
+-checkdiscard class chat.zurill.core.MemoryFiles
+-checkdiscard class chat.zurill.android.account.SessionModel {
     *** openLocal*(...);
 }

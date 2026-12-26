@@ -21,7 +21,7 @@
     <string name="playground_add_scope">Everyone in this organization can open matching code blocks on this site. Opening a link shares the entire block with the site.</string>
     <string name="playground_remove_scope">Everyone in this organization will lose this shortcut. Existing messages keep their code.</string>
     <string name="playground_reset">Zulip will also reset the organization’s default code language from %1$s to no language, even if another playground uses it.</string>
-    <string name="playground_unsupported">Rill can’t open this template.</string>
+    <string name="playground_unsupported">Zurill can’t open this template.</string>
     <string name="open_playground">Open in playground</string>
     <string name="playground_browser">Open in browser</string>
     <string name="playground_share">Opening this site shares the entire code block in the link. The link may stay in your browser history.</string>

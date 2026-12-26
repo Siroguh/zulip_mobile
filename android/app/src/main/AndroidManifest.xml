@@ -55,7 +55,7 @@
                 <data android:scheme="zulip" android:host="login" />
             </intent-filter>
             <!-- Explicit VIEW intents only: arbitrary self-hosted realms cannot be verified
-                 as Android App Links. Browser users can always choose Share → Rill. -->
+                 as Android App Links. Browser users can always choose Share → Zurill. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.BROWSABLE" />

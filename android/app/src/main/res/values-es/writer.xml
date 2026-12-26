@@ -16,7 +16,7 @@
     <string name="writer_generate">Generar borrador</string>
     <string name="writer_pick_images">Elegir imágenes para OpenCode</string>
     <string name="writer_pick_files">Elegir archivos para OpenCode</string>
-    <string name="writer_flow">Al generar el borrador, Rill envía tu instrucción y los archivos elegidos a este servidor de OpenCode y a su modelo. Se excluyen tu borrador y tu conversación de Zulip.</string>
+    <string name="writer_flow">Al generar el borrador, Zurill envía tu instrucción y los archivos elegidos a este servidor de OpenCode y a su modelo. Se excluyen tu borrador y tu conversación de Zulip.</string>
     <string name="writer_demo_flow">En la demostración, el borrador se genera en este dispositivo y recibes copias de los archivos elegidos.</string>
     <string name="writer_limits">Límite de archivos: %1$d · %2$d MiB en total</string>
     <string name="writer_inputs">Archivos para OpenCode</string>
@@ -24,12 +24,12 @@
     <string name="writer_enlarge">Ampliar vista previa</string>
     <string name="writer_shrink">Reducir vista previa</string>
     <string name="writer_no_preview">Vista previa no disponible</string>
-    <string name="writer_save">Guardar una copia de %1$s fuera de Rill</string>
+    <string name="writer_save">Guardar una copia de %1$s fuera de Zurill</string>
     <string name="writer_select">Seleccionar %1$s para revisar la subida</string>
     <string name="writer_stage">Revisar los archivos seleccionados para el borrador de Zulip</string>
-    <string name="writer_review_files">Guarda copias fuera de Rill o selecciona archivos y toca el clip. Confirma la subida a Zulip en la siguiente pantalla. El mensaje se envía por separado.</string>
+    <string name="writer_review_files">Guarda copias fuera de Zurill o selecciona archivos y toca el clip. Confirma la subida a Zulip en la siguiente pantalla. El mensaje se envía por separado.</string>
     <string name="writer_text_only">¿Insertar solo el texto?</string>
-    <string name="writer_text_warning">Al insertar el texto, se eliminan de Rill esta respuesta y sus archivos. Antes, guarda o adjunta los que necesites.</string>
+    <string name="writer_text_warning">Al insertar el texto, se eliminan de Zurill esta respuesta y sus archivos. Antes, guarda o adjunta los que necesites.</string>
     <string name="writer_omitted">Algunos archivos no estaban disponibles, no eran compatibles o superaban el límite. Para obtener archivos nuevos, pide a OpenCode que los guarde en su carpeta de trabajo y los nombre en la respuesta.</string>
     <string name="writer_limit_error">La selección supera el límite de cantidad o tamaño. Elige menos archivos o archivos más pequeños.</string>
     <string name="writer_picker_error">No se pudo abrir el selector de Android. Inténtalo de nuevo.</string>

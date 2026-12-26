@@ -20,5 +20,5 @@
     <string name="org_confirm_host">Escribe %1$s para confirmar</string>
     <string name="org_host_mismatch">Introduce la dirección exacta de la organización que aparece arriba.</string>
     <string name="org_delete_confirm">Desactivar y eliminar ahora</string>
-    <string name="org_deactivate_uncertain">Rill no pudo confirmar si se desactivó la organización. Consulta al administrador del servidor antes de reintentarlo.</string>
+    <string name="org_deactivate_uncertain">Zurill no pudo confirmar si se desactivó la organización. Consulta al administrador del servidor antes de reintentarlo.</string>
 </resources>

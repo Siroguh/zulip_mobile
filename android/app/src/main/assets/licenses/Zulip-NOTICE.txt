@@ -1,4 +1,4 @@
-Rill's zulip-emoji.tsv adapts the emoji names and aliases from Zulip
+Zurill's zulip-emoji.tsv adapts the emoji names and aliases from Zulip
 revision 08237228caa8ec016a83f53c13f1db2d89790402, reorganized into
 tab-separated records with emoji-datasource categories and glyphs.
 For Apache License 2.0 see Material-Symbols-Apache-2.0.txt.

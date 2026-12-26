@@ -13,5 +13,5 @@
     <string name="reset_apply">Aplicar valor predeterminado</string>
     <string name="reset_accepted">Zulip aceptó el restablecimiento. No informa de cuántas cuentas cambiaron.</string>
     <string name="reset_changed">Puede que hayan cambiado el valor predeterminado, los usuarios o tu acceso. Vuelve atrás y revisa los ajustes actuales.</string>
-    <string name="reset_uncertain">Rill no pudo confirmar el restablecimiento. Consulta a un usuario afectado antes de volver a intentarlo.</string>
+    <string name="reset_uncertain">Zurill no pudo confirmar el restablecimiento. Consulta a un usuario afectado antes de volver a intentarlo.</string>
 </resources>

@@ -10,7 +10,7 @@
     <string name="message_text_preview">Message preview</string>
     <string name="message_text_values">Text size %1$d%%, line spacing %2$d%%</string>
     <string name="message_text_sample">See you tomorrow!\nI’ll bring the sketches.</string>
-    <string name="message_text_hint">Rill uses your Android font size. These adjustments apply to all accounts on this device.</string>
+    <string name="message_text_hint">Zurill uses your Android font size. These adjustments apply to all accounts on this device.</string>
     <string name="message_text_reset">Reset message text size and spacing</string>
     <string name="web_font_size">Font size</string>
     <string name="font_px">%1$d px</string>
@@ -33,7 +33,7 @@
     <string name="user_list_left">Show users on the left in narrow windows</string>
     <string name="hide_inactive_channels">Hide inactive channels</string>
     <string name="inactive_channels">Inactive channels</string>
-    <string name="inactive_channels_hint">Also applies to Channels in Rill. Automatic hides inactive channels when you belong to 20 or more. Pinned channels and those with unread messages stay visible.</string>
+    <string name="inactive_channels_hint">Also applies to Channels in Zurill. Automatic hides inactive channels when you belong to 20 or more. Pinned channels and those with unread messages stay visible.</string>
     <string name="right_click_actions">Open message actions on right-click</string>
     <string name="hide_ai">Hide AI features</string>
 </resources>

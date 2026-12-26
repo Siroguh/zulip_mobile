@@ -28,15 +28,15 @@ androidComponents.onVariants { variant ->
 }
 
 android {
-    namespace = "chat.rill.android"
+    namespace = "chat.zurill.android"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
-        applicationId = "chat.rill.android"
+        applicationId = "chat.zurill.android"
         minSdk = 33
         targetSdk = 37
-        versionCode = 18
-        versionName = "0.1.17"
+        versionCode = 19
+        versionName = "0.1.18"
     }
 
     // Keep the universal APK under Tangled's 50 MiB artifact limit.
@@ -48,7 +48,7 @@ android {
         isShrinkResources = true
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "release.pro")
     }
-    providers.gradleProperty("rillPushResources").orNull?.let { sourceSets["main"].res.srcDir(it) }
+    providers.gradleProperty("zurillPushResources").orNull?.let { sourceSets["main"].res.srcDir(it) }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

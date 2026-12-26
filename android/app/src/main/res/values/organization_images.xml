@@ -6,8 +6,8 @@
     <string name="org_image_default">Server default</string>
     <string name="org_image_current">Custom image</string>
     <string name="org_image_preview">Preview · Unsaved</string>
-    <string name="org_icon_hint">Choose a square image for the sign-in page and app switcher. Rill crops it to a square and saves a PNG up to %1$d MiB.</string>
-    <string name="org_logo_hint">Use a wide, transparent image for the web and desktop header. Zulip recommends at least 800 × 80 pixels. Rill keeps its proportions and saves a PNG up to %1$d MiB.</string>
+    <string name="org_icon_hint">Choose a square image for the sign-in page and app switcher. Zurill crops it to a square and saves a PNG up to %1$d MiB.</string>
+    <string name="org_logo_hint">Use a wide, transparent image for the web and desktop header. Zulip recommends at least 800 × 80 pixels. Zurill keeps its proportions and saves a PNG up to %1$d MiB.</string>
     <string name="org_image_reset">Restore default</string>
     <string name="org_image_reset_note">Restore the default for “%1$s” in %2$s? Other images will stay as they are.</string>
 </resources>

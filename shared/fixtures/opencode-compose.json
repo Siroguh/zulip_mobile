@@ -4,7 +4,7 @@
   "info": {"version":"2.6.6","pid":100,"urls":[],"paths":{"tmp":"/example"}},
   "location": {"directory":"/home/writer/zulip-opencode","project":{"id":"global","directory":"/","canonical":"/"}},
   "create": {
-    "id":"ses_11111111-2222-4333-8444-555555555555","title":"Rill",
+    "id":"ses_11111111-2222-4333-8444-555555555555","title":"Zurill",
     "location":{"directory":"/home/writer/zulip-opencode"},
     "permissions":[
       {"action":"*","resource":"*","effect":"allow"},
@@ -17,7 +17,7 @@
     ]
   },
   "created": {"data":{
-    "id":"ses_11111111-2222-4333-8444-555555555555","title":"Rill",
+    "id":"ses_11111111-2222-4333-8444-555555555555","title":"Zurill",
     "location":{"directory":"/home/writer/zulip-opencode"},
     "permissions":[
       {"action":"*","resource":"*","effect":"allow"},

@@ -1,13 +1,15 @@
 <resources>
-    <string name="rill_version">Rill %1$s</string>
-    <string name="rill_installed">Rill %1$s · Installed</string>
-    <string name="rill_planned">Planned for Rill %1$s</string>
-    <string name="rill_version_unavailable">Rill · Version unavailable</string>
+    <string name="zurill_version">Zurill %1$s</string>
+    <string name="zurill_installed">Zurill %1$s · Installed</string>
+    <string name="zurill_planned">Planned for Zurill %1$s</string>
+    <string name="zurill_version_unavailable">Zurill · Version unavailable</string>
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Release notes</string>
 
+    <string name="release_0118_zurill">Look for the lynx on the new Zurill icon. Zurill installs separately from earlier versions. Sign in again to see your conversations. Local drafts and settings stay in the previous app.</string>
+
     <string name="release_0117_diagrams">Mermaid diagrams render faster and stay in memory as you scroll. Zoom and share use the full drawing, including custom chart colors.</string>
-    <string name="release_0117_tables">Rill recognizes Markdown tables in plain code blocks, including replies from bots. You can still view the original text.</string>
+    <string name="release_0117_tables">Zurill recognizes Markdown tables in plain code blocks, including replies from bots. You can still view the original text.</string>
 
     <string name="release_0116_clear">Administrators and owners can choose “Clear” inside a direct conversation or topic, or “Delete chat” from the list. One confirmation permanently deletes the chat history for everyone, subject to Zulip permissions. Unsent drafts stay on this device.</string>
     <string name="release_0115_lock_screen">In “Alerts on this phone”, choose whether the lock screen shows the sender, destination and message preview. This option is off by default for each account and respects Android’s privacy settings.</string>
@@ -28,7 +30,7 @@
     <string name="release_0111_offline">Play saved GIFs, animated WebP files and self-contained SVG animations offline. Saved Markdown files show only images you also saved.</string>
 
     <string name="release_0110_uploads">See uploaded images, GIFs and self-contained SVGs in messages from people and bots, even when Zulip has no thumbnail.</string>
-    <string name="release_0110_bots">Rill identifies bots in direct messages and profiles. Only confirmed human accounts show an online or offline status.</string>
+    <string name="release_0110_bots">Zurill identifies bots in direct messages and profiles. Only confirmed human accounts show an online or offline status.</string>
     <string name="release_0110_math">Read complex equations, including matrices and piecewise functions, with KaTeX on your device. Tap an equation for its LaTeX source.</string>
     <string name="release_0110_writer">Write with OpenCode now has a compact form. Tap the paper plane to generate a draft. Long-press any icon for its label.</string>
 
@@ -37,7 +39,7 @@
     <string name="release_019_help">Open Help from Account for Zulip support, integration guides and feedback options.</string>
     <string name="release_019_channels">Create channels on Zulip servers at feature levels 254–416. Review the settings before subscribing yourself, then add other people after creation.</string>
 
-    <string name="release_018_about">Open About Rill and Zulip to check both versions and read release notes.</string>
+    <string name="release_018_about">Open About Zurill and Zulip to check both versions and read release notes.</string>
     <string name="release_018_account">Verify your identity to export a personal zuliprc file.</string>
     <string name="release_018_groups">Filter the directory to see your groups, roles or groups you can join. Review and remove organization, channel and group permissions assigned to a role or user group.</string>
     <string name="release_018_people">Show imported accounts separately and sort people by role, visible email address, user ID or last activity. Search channel subscribers and initial invitees by visible email address.</string>

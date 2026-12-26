@@ -10,5 +10,5 @@
     <string name="embedded_unavailable">The server lists no editable service settings for this bot.</string>
     <string name="embedded_changed">The bot or its settings changed. Reopen the settings to review them.</string>
     <string name="embedded_saved">Service setting saved.</string>
-    <string name="embedded_unconfirmed">Rill couldn’t confirm the change. Check with the bot owner before trying again.</string>
+    <string name="embedded_unconfirmed">Zurill couldn’t confirm the change. Check with the bot owner before trying again.</string>
 </resources>

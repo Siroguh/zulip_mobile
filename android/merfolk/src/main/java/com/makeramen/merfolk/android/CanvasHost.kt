@@ -5,7 +5,7 @@ import com.makeramen.merfolk.core.MermaidDiagram
 import com.makeramen.merfolk.core.MermaidFont
 import com.makeramen.merfolk.core.MermaidStyle
 
-// Rill gives each retained scene its own renderer and measurer. No global font
+// Zurill gives each retained scene its own renderer and measurer. No global font
 // registry, view, streaming renderer or shared diagram cache is needed.
 internal val MermaidFont.typeface: Typeface get() = Typeface.DEFAULT
 internal val MermaidDiagram.prepared: PreparedScene? get() = null

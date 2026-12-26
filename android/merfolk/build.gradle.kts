@@ -1,7 +1,7 @@
 plugins { id("com.android.library") }
 
 // Only the upstream Kotlin engine, Android text measurement and Canvas backend.
-// Keep the sources offline and isolated from Rill's Kotlin compiler opt-ins.
+// Keep the sources offline and isolated from Zurill's Kotlin compiler opt-ins.
 abstract class MerfolkSources : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val archive: RegularFileProperty
     @get:OutputDirectory abstract val output: DirectoryProperty
@@ -23,7 +23,7 @@ androidComponents.onVariants { variant ->
 }
 
 android {
-    namespace = "chat.rill.merfolk"
+    namespace = "chat.zurill.merfolk"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig { minSdk = 33 }
     compileOptions {
