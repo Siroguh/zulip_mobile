@@ -2,6 +2,7 @@
 
 ## High priority
 
+- [x] Publish and verify the signed Android 0.1.18 evaluation APK and checksum in the private repository.
 - [x] Ship offline English and Spanish license terms, privacy information and service disclosures before sign-in and in About.
 - [x] Bundle reviewed third-party notices and copies of the MPL-covered source distributions for offline export.
 - [x] Audit resolved Android dependencies and reject unreviewed changes and missing notices in release builds.
