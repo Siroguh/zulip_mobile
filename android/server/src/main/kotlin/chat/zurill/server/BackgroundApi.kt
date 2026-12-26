@@ -4,13 +4,14 @@ import chat.zurill.core.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
+import okhttp3.OkHttpClient
 
 private fun invalid(): Nothing = throw ChatFailure(Problem.Server)
 private fun JsonElement?.positive() = (this as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 } ?: invalid()
 private fun JsonObject.array(name: String) = get(name) as? JsonArray ?: invalid()
 
-internal suspend fun Api.verifyUser(me: Long): User {
-    val profile = get<User>("users/me")
+internal suspend fun Api.verifyUser(me: Long, client: OkHttpClient = http): User {
+    val profile = get<User>("users/me", client = client)
     if (profile.id != me || !profile.active || profile.deleted) throw ChatFailure(Problem.Credentials)
     return profile
 }
@@ -101,7 +102,8 @@ private fun JsonObject.target(me: Long, muted: Set<Long>, personal: Set<Long>, c
 /** Snapshot unread IDs first, then ask for just the newest candidates that are still unread and unmuted. */
 internal suspend fun Api.backgroundAlerts(me: Long, before: AlertCursor?, scope: AlertScope = AlertScope(),
                                           resumedAt: Long? = null, details: AlertDetails = AlertDetails()): AlertCursor {
-    verifyUser(me)
+    // The pooled connection can go stale between alerts. Only the initial profile GET may retry.
+    verifyUser(me, http.newBuilder().retryOnConnectionFailure(true).build())
     val types = """["message","update_message_flags","muted_users"]"""
     val fetch = when {
         scope.channels -> """["message","update_message_flags","muted_users","user_topic","subscription","user_settings"]"""

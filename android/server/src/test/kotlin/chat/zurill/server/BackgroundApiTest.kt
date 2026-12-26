@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import org.junit.Assert.*
 import org.junit.Test
@@ -61,6 +62,37 @@ class BackgroundApiTest {
                 repeat(2) { server.takeRequest() }
                 assertEquals("DELETE", server.takeRequest().method)
             }
+        }
+    }
+
+    @Test fun `a dropped pooled connection retries only the initial alert profile GET`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val account = Account.create("office.example.org", "alex@example.org", "test-key")
+            val retries = mutableListOf<Pair<String, Boolean>>()
+            val zulip = Zulip(OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                retries.add("${request.method} ${request.url.encodedPath}" to chain.retryOnConnectionFailure)
+                val target = server.url(request.url.encodedPath).newBuilder().encodedQuery(request.url.encodedQuery).build()
+                chain.proceed(request.newBuilder().url(target).build())
+            }.build())
+            server.queue()
+            assertEquals(AlertCursor(113), zulip.backgroundAlerts(account, 1, null))
+            retries.clear()
+            server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build())
+            server.queue()
+            server.page(message(110), message(112))
+            assertEquals(AlertCursor(113, listOf(mention, direct)), zulip.backgroundAlerts(account, 1, AlertCursor(109)))
+            assertEquals(listOf("GET /api/v1/users/me" to true, "POST /api/v1/register" to false,
+                "DELETE /api/v1/events" to false, "GET /api/v1/messages" to false), retries)
+            assertEquals(8, server.requestCount)
+            repeat(3) { server.takeRequest() }
+            val dropped = server.takeRequest()
+            val recovered = server.takeRequest()
+            assertEquals("/api/v1/users/me", dropped.url.encodedPath)
+            assertTrue(dropped.exchangeIndex > 0)
+            assertEquals(dropped.url, recovered.url)
+            assertNotEquals(dropped.connectionIndex, recovered.connectionIndex)
         }
     }
 

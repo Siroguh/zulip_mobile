@@ -1,0 +1,12 @@
+{
+  "result": "success", "msg": "", "queue_id": "demo-queue",
+  "events": [
+    {"id": 4, "type": "message", "flags": [], "message": {
+      "id": 114, "type": "private", "sender_id": 3, "content_type": "text/x-markdown", "content": "Ready for review?"
+    }},
+    {"id": 6, "type": "message", "flags": ["mentioned"], "message": {
+      "id": 115, "type": "stream", "stream_id": 20, "sender_id": 2, "content_type": "text/x-markdown", "content": "New mockup"
+    }},
+    {"id": 7, "type": "heartbeat"}
+  ]
+}

@@ -2,7 +2,9 @@ package chat.zurill.server
 
 import chat.zurill.core.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -92,6 +94,13 @@ class Zulip(http: OkHttpClient = OkHttpClient()) {
                                  resumedAt: Long? = null, details: AlertDetails = AlertDetails()): AlertCursor {
         val safe = Account.create(account.origin, account.email, account.key)
         return Api(transport, safe.origin, safe).backgroundAlerts(userId, before, scope, resumedAt, details)
+    }
+
+    /** Each collection opens a separate queue and signals when to recheck [backgroundAlerts].
+     * Recollect after backing off on [ChatFailure] or [ExpiredQueue]. */
+    fun alertEvents(account: Account): Flow<Unit> = flow {
+        val safe = Account.create(account.origin, account.email, account.key)
+        Api(transport, safe.origin, safe).listenForAlerts { emit(Unit) }
     }
 
     internal suspend fun connect(account: Account, origin: String): ChatClient {

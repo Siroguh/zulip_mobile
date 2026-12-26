@@ -57,7 +57,16 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import java.util.concurrent.TimeUnit
 
-internal class ExpiredQueue : Exception()
+class ExpiredQueue internal constructor() : Exception()
+
+internal fun Api.eventPoller(timeoutSeconds: Long) = http.newBuilder().apply {
+    val timeout = timeoutSeconds.coerceIn(1, 2_147_483)
+    // Only GET events uses this client. Reuse the same cursor on a stale pooled
+    // connection instead of discarding the queue and its pending delivery receipts.
+    retryOnConnectionFailure(true)
+    callTimeout(timeout, TimeUnit.SECONDS)
+    readTimeout(timeout, TimeUnit.SECONDS)
+}.build()
 
 internal suspend fun Api.releaseQueue(id: String) = withContext(NonCancellable) {
     withTimeoutOrNull(3_000) {
@@ -485,11 +494,7 @@ internal fun Api.eventChanges(me: Person) = flow {
             uploadLimitMiB = queue.uploadLimit?.coerceAtLeast(0)
             registration = queue
             echoQueue.value = queue.queue
-            val timeout = queue.timeout.coerceIn(1, 2_147_483)
-            // Only GET events uses this client. Reuse the same cursor on a stale pooled
-            // connection instead of discarding the queue and its pending delivery receipts.
-            val poller = http.newBuilder().retryOnConnectionFailure(true).callTimeout(timeout, TimeUnit.SECONDS)
-                .readTimeout(timeout, TimeUnit.SECONDS).build()
+            val poller = eventPoller(queue.timeout)
             var cursor = queue.cursor
             val unreads = queue.unreads?.let { withContext(Dispatchers.Default) { UnreadIndex(me, it) } }
             val initialUnreads = unreads?.let { withContext(Dispatchers.Default) { it.snapshot() } }
