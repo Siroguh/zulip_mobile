@@ -2,6 +2,18 @@
 
 ## High priority
 
+- [x] Audit all Git objects, tags, release branches and archived Android builds for private identifiers and credentials.
+- [x] Remove personal metadata and embedded identifiers from Git history while retaining branches, tags, merges and paused work.
+- [x] Verify sanitized history in a fresh clone and check access to superseded commits and separate release artifacts.
+- [x] Show chat features in the root README with a concise overview, requirements and setup.
+- [x] Document Zulip bot setup and OpenCode pairing and show charts and diagrams in chat.
+- [x] Adopt PolyForm Noncommercial 1.0.0 with Zurill terms for free internal use below ten employees, paid company licenses from ten and no monetization.
+- [x] Replace purchase disclosures with free distribution terms in English and Spanish and include the full license offline.
+- [x] Remove personal publisher inputs from Android builds and verify the license and legal documents before signing.
+- [x] Remove personal workspace paths from the writer and bind each connection to its dedicated remote workspace.
+- [x] Update Android release guidance and bilingual notes for 0.1.22.
+- [x] Verify the free license, private data removal and Android upgrade on the Pixel 8 Android 15 emulator.
+- [-] Publish and verify the signed Android 0.1.22 APK and checksum in the private repository.
 - [x] Include the required notification_settings_null boolean whenever Android supplies Zulip client capabilities.
 - [x] Document the Zulip 13.5 registration fix and prepare Android 0.1.21 release notes.
 - [x] Reproduce the 0.1.20 registration rejection and verify direct alerts after updating with strict Zulip 13.5 validation on the Pixel 8 Android 15 emulator.
@@ -32,17 +44,15 @@
 - [x] Ship offline English and Spanish license terms, privacy information and service disclosures before sign-in and in About.
 - [x] Bundle reviewed third-party notices and copies of the MPL-covered source distributions for offline export.
 - [x] Audit resolved Android dependencies and reject unreviewed changes and missing notices in release builds.
-- [x] Keep unapproved Firebase projects and third-party GIF searches out of the commercial client.
+- [x] Keep unapproved Firebase projects and third-party GIF searches out of the release client.
 - [x] Protect signing material and verify production APK signatures, identity and contents before distribution.
-- [x] Prepare one-time purchase terms and keep public seller configuration outside the repository.
-- [ ] Confirm the seller, rights holder, jurisdictions, storefront and public contact details.
 - [ ] Document ownership of contributions, employment rights, assignments and AI provider terms with the rights holder.
 - [ ] Clear the name and lynx design for the intended markets and authorize trademark filings and domain registrations.
-- [ ] Confirm commercial use of Zulip Cloud and separately obtain authorization before enabling hosted push delivery.
+- [ ] Confirm Zulip Cloud terms for distribution and separately obtain authorization before enabling hosted push delivery.
 - [ ] Obtain provider approval and verify attribution and storage rules before enabling any external GIF search.
-- [ ] Review the final license, sales and refund terms, privacy disclosures, data roles and third-party provenance with counsel.
+- [ ] Review the license and its company terms, privacy disclosures, data roles and third-party provenance with counsel.
 - [ ] Establish production signing custody and secure backups with the publisher.
-- [ ] Complete seller verification, tax and payment setup, store data declarations and public privacy policy before sale.
+- [ ] Complete developer verification, data declarations and a public privacy policy before free distribution on Google Play.
 - [ ] Substantiate the direct alert foreground service and battery exemption request for Google Play review before submission.
 - [ ] Verify a production-signed fresh install and any approved push delivery on a physical Android device.
 - [x] Rename the app to Zurill with a new Android application ID and no migration from previous installations.
