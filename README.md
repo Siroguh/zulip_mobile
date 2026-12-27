@@ -25,6 +25,8 @@ Kotlin, Jetpack Compose, Material 3, coroutines, OkHttp, kotlinx.serialization, 
 
 Install the APK from **Tags**. Enter your Zulip organization’s HTTPS address and sign in.
 
+Point your AI agent to this repository and ask it to walk you through Zurill’s setup and settings.
+
 ### Build from source
 
 Set `ANDROID_HOME` to the SDK directory. Connect a device or start an emulator.

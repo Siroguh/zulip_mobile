@@ -9,6 +9,7 @@
 - [x] Document Zulip bot setup and OpenCode pairing and show charts and diagrams in chat.
 - [x] Document options for building Zulip bots or using existing integrations.
 - [x] Add first-run server setup and shared `/todo` screenshots to the README gallery.
+- [x] Add a README tip for using an AI agent to explain setup and settings.
 - [x] Adopt PolyForm Noncommercial 1.0.0 with Zurill terms for free internal use below ten employees, paid company licenses from ten and no monetization.
 - [x] Replace purchase disclosures with free distribution terms in English and Spanish and include the full license offline.
 - [x] Remove personal publisher inputs from Android builds and verify the license and legal documents before signing.
