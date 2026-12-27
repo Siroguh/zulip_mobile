@@ -7,6 +7,7 @@
 - [x] Verify sanitized history in a fresh clone and check access to superseded commits and separate release artifacts.
 - [x] Show chat features in the root README with a concise overview, requirements and setup.
 - [x] Document Zulip bot setup and OpenCode pairing and show charts and diagrams in chat.
+- [x] Document options for building Zulip bots or using existing integrations.
 - [x] Adopt PolyForm Noncommercial 1.0.0 with Zurill terms for free internal use below ten employees, paid company licenses from ten and no monetization.
 - [x] Replace purchase disclosures with free distribution terms in English and Spanish and include the full license offline.
 - [x] Remove personal publisher inputs from Android builds and verify the license and legal documents before signing.

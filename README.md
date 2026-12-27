@@ -33,6 +33,8 @@ Debug builds include **Try Demo Workspace**. [Android guide](android/README.md)
 
 ## Zulip bots
 
+Build your own bot with OpenCode, Pi, OpenClaw, or Hermes Agent. [Official Zulip integrations](https://zulip.com/integrations/) and community integrations are also available.
+
 Open **Account → Organization users → Show → My bots → Add a bot**. Choose a type, name, and username. For outgoing webhooks, enter the service’s HTTPS URL and select **Zulip** or **Slack-compatible**. Tap **Add a bot → View bot**.
 
 - **Generic bot:** Choose **⋮ → Export zuliprc**. Load the file in your [Zulip API client](https://zulip.com/api/) and run your bot.
