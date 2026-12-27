@@ -4,9 +4,13 @@ Zurill is an independent native Android client for [Zulip](https://zulip.com/). 
 
 ## Screenshots
 
-| Topics and media | Code and tables | Charts | Flowcharts |
-| :---: | :---: | :---: | :---: |
-| [![Topic replies, video and reactions](android/docs/chat-topic.png)](android/docs/chat-topic.png) | [![Highlighted Bash and benchmark results](android/docs/chat-code.png)](android/docs/chat-code.png) | [![Daily installs versus forecast and traffic sources](android/docs/chat-charts.png)](android/docs/chat-charts.png) | [![Release pipeline with parallel tests](android/docs/chat-pipeline.png)](android/docs/chat-pipeline.png) |
+| Server setup | Topics and media | Code and tables |
+| :---: | :---: | :---: |
+| [![Zulip organization URL on the welcome screen](android/docs/chat-setup.png)](android/docs/chat-setup.png) | [![Topic replies, video and reactions](android/docs/chat-topic.png)](android/docs/chat-topic.png) | [![Highlighted Bash and benchmark results](android/docs/chat-code.png)](android/docs/chat-code.png) |
+
+| Task lists (`/todo`) | Charts | Flowcharts |
+| :---: | :---: | :---: |
+| [![Shared checklist with completed and open tasks](android/docs/chat-todo.png)](android/docs/chat-todo.png) | [![Daily installs versus forecast and traffic sources](android/docs/chat-charts.png)](android/docs/chat-charts.png) | [![Release pipeline with parallel tests](android/docs/chat-pipeline.png)](android/docs/chat-pipeline.png) |
 
 ## Stack
 
