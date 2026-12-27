@@ -2,6 +2,8 @@
 
 Zurill is an independent native Android client for [Zulip](https://zulip.com/). It aims to support every feature of the Zulip server API and web app, plus extras like inline Mermaid diagrams and [OpenCode](https://opencode.ai/) drafts.
 
+It's feature complete as far as i know.
+
 ## Screenshots
 
 | Server setup | Topics and media | Code and tables |
