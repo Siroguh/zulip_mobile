@@ -15,7 +15,7 @@ class WriterRecordsTest {
     @get:Rule val folder = TemporaryFolder()
     private val key = KeyGenerator.getInstance("AES").generateKey()
     private val binding = "writer:slot\nhttps://chat.example.org\n1"
-    private val server = WriterConnection("https://writer.example.org", "private-token")
+    private val server = WriterConnection("https://writer.example.org", "private-token", WriterWorkspace.from("sample"))
     private val input = WritingFile("private-input.txt", "text/plain", "private-source".repeat(1024).toByteArray())
     private val output = WritingFile("private-output.png", "image/png", byteArrayOf(1, 2, 3))
     private val request = WritingRequest("chat", "title", "  \n", inputs = listOf(input))
@@ -46,6 +46,7 @@ class WriterRecordsTest {
         val restored = records()
         val (connection, review) = restored.restore(saved)
         assertEquals(server.token, connection!!.token)
+        assertEquals("/home/sample/zulip-opencode", connection.workspace!!.directory)
         assertEquals(request.id, review!!.id)
         assertEquals(request.instruction, review.instruction)
         assertTrue(review.queued && review.omitted)
@@ -80,13 +81,38 @@ class WriterRecordsTest {
         assertEquals(server.token, connection!!.token)
     }
 
-    @Test fun `old text only manifests still restore pending instructions`() {
+    @Test fun `binding an existing connection preserves encrypted request and answer files`() = runBlocking {
+        val legacy = WriterConnection(server.origin, server.token, null)
+        var saved: ByteArray? = null
+        records().save(legacy, complete) { saved = it }
+        val blobs = directory.listFiles()!!.toSet()
+        val restored = records()
+        val (unbound, request) = restored.restore(saved)
+        assertNull(unbound!!.workspace)
+        restored.save(WriterConnection(unbound.origin, unbound.token, server.workspace), request) { saved = it }
+        assertEquals(blobs, directory.listFiles()!!.toSet())
+        assertFalse(String(saved!!).contains("sample"))
+        val (bound, answer) = records().restore(saved)
+        assertEquals(server.token, bound!!.token)
+        assertEquals("sample", bound.workspace!!.username)
+        assertEquals(complete.id, answer!!.id)
+        assertEquals(complete.result, answer.result)
+        assertArrayEquals(input.bytes(), answer.inputs.single().bytes())
+        assertArrayEquals(output.bytes(), answer.outputs.single().bytes())
+    }
+
+    @Test fun `old text only manifests and invalid usernames preserve credentials and pause pending instructions`() {
         val id = UUID.randomUUID()
         val text = """{"origin":"https://writer.example.org","token":"test","request":{"id":"$id","destination":"chat","label":"title","instruction":"  text  ","queued":true}}"""
-        val pending = records().restore(seal(key, text.toByteArray(), binding.toByteArray())).second!!
-        assertEquals(id, pending.id)
-        assertEquals("  text  ", pending.instruction)
-        assertTrue(pending.queued && pending.inputs.isEmpty() && pending.outputs.isEmpty() && !pending.omitted)
-        assertNull(pending.result)
+        for (record in listOf(text, text.replaceFirst("{", """{"username":"../other","""),
+            text.replaceFirst("{", """{"username":null,"""))) {
+            val (connection, pending) = records().restore(seal(key, record.toByteArray(), binding.toByteArray()))
+            assertEquals("test", connection!!.token)
+            assertNull(connection.workspace)
+            assertEquals(id, pending!!.id)
+            assertEquals("  text  ", pending.instruction)
+            assertTrue(pending.queued && pending.inputs.isEmpty() && pending.outputs.isEmpty() && !pending.omitted)
+            assertNull(pending.result)
+        }
     }
 }

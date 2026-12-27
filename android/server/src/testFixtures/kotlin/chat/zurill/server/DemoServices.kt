@@ -24,7 +24,7 @@ internal class DemoViews(load: (String) -> String) : ViewClient {
 /** Local, deliberately fixed example. Demo instructions never leave the device. */
 fun demoWriter(): WriterStorage {
     val service = object : WritingService {
-        override suspend fun pair(link: String): WriterConnection = error("Demo is already connected")
+        override suspend fun pair(link: String, workspace: WriterWorkspace): WriterConnection = error("Demo is already connected")
         override suspend fun version(connection: WriterConnection): String = error("No demo server")
         override suspend fun submit(connection: WriterConnection, request: WritingRequest) = Unit
         override suspend fun answer(connection: WriterConnection, request: WritingRequest): String {
@@ -34,5 +34,5 @@ fun demoWriter(): WriterStorage {
         override suspend fun answerWithFiles(connection: WriterConnection, request: WritingRequest) =
             WritingAnswer(answer(connection, request), request.inputs)
     }
-    return WriterStorage(service, WriterConnection("Demo", "")) { _, _ -> }
+    return WriterStorage(service, WriterConnection("Demo", "", checkNotNull(WriterWorkspace.from("demo")))) { _, _ -> }
 }

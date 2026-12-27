@@ -24,7 +24,10 @@ internal class WriterRecords(private val directory: File, private val binding: S
 
     fun restore(saved: ByteArray?): Pair<WriterConnection?, WritingRequest?> {
         val record = saved?.let { JSONObject(String(unsealWithKey(key, it, binding.toByteArray()), Charsets.UTF_8)) }
-        val connection = record?.let { WriterConnection(it.getString("origin"), it.getString("token")) }
+        val connection = record?.let {
+            val workspace = (it.opt("username") as? String)?.let { name -> WriterWorkspace.from(name) }
+            WriterConnection(it.getString("origin"), it.getString("token"), workspace)
+        }
         val loaded = mutableMapOf<String, Blob>()
         val request = record?.optJSONObject("request")?.let { row ->
             val id = UUID.fromString(row.getString("id"))
@@ -92,7 +95,7 @@ internal class WriterRecords(private val directory: File, private val binding: S
         }
         try {
             val value = server?.let {
-                val row = JSONObject().put("origin", it.origin).put("token", it.token)
+                val row = JSONObject().put("origin", it.origin).put("token", it.token).put("username", it.workspace?.username)
                 if (request != null) row.put("request", JSONObject().put("destination", request.destination)
                     .put("label", request.label).put("instruction", request.instruction).put("id", request.id.toString())
                     .put("queued", request.queued).put("result", request.result).put("omitted", request.omitted)

@@ -41,7 +41,7 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
     val here = request?.destination == chat.key
     if (here) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         when {
-            writing.issue != null -> WriterAction(R.drawable.ms_refresh, R.string.writer_attention, click = open)
+            writing.needsWorkspace || writing.issue != null -> WriterAction(R.drawable.ms_refresh, R.string.writer_attention, click = open)
             request?.result != null -> WriterAction(R.drawable.ms_visibility, R.string.writer_review, click = open)
             else -> WriterAction(R.drawable.ms_edit_square,
                 if (request?.queued == true) R.string.writer_queued else R.string.writer_starting, click = open)
@@ -49,7 +49,7 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
     }
     if (!expanded) return
 
-    // Neither field participates in saved instance state or the Zulip draft lifecycle.
+    // Keep writer inputs out of saved instance state and the Zulip draft lifecycle.
     var link by remember(writing.origin) { mutableStateOf("") }
     var instruction by remember(request?.id, writing.origin) { mutableStateOf("") }
     var pairing by remember { mutableStateOf(false) }
@@ -94,7 +94,7 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                             if (writing.origin == null) {
                                 WriterAction(R.drawable.ms_add, R.string.writer_add, !busy) { pairing = true }
                             } else {
-                                WriterAction(R.drawable.ms_network_check, R.string.writer_test, !busy, click = writer::testConnection)
+                                if (!writing.needsWorkspace) WriterAction(R.drawable.ms_network_check, R.string.writer_test, !busy, click = writer::testConnection)
                                 WriterAction(R.drawable.ms_edit_square, R.string.writer_change, !busy) { pairing = true }
                                 WriterAction(R.drawable.ms_delete, R.string.writer_delete, !busy) { deleting = true }
                             }
@@ -103,14 +103,29 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                     }
                 }
                 val scroll = rememberScrollState()
-                LaunchedEffect(request?.id, pairing) { scroll.scrollTo(0) }
+                LaunchedEffect(request?.id, pairing, writing.needsWorkspace) { scroll.scrollTo(0) }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (pairing) {
-                        PairingInput(link, preview, !busy, update = { link = it; attempted = false }) {
+                        PairingInput(link, preview, !busy, update = { link = it; attempted = false }) { workspace ->
                             attempted = true
                             connecting = true
-                            writer.pair(link)
+                            writer.pair(link, workspace)
+                        }
+                    } else if (writing.needsWorkspace) {
+                        Text(stringResource(R.string.writer_verify, origin.orEmpty()), style = type.titleSmall)
+                        Text(stringResource(R.string.writer_upgrade), style = type.bodyMedium)
+                        if (request != null) {
+                            Text(request.label, style = type.titleSmall)
+                            if (!here) Text(stringResource(R.string.writer_elsewhere))
+                        }
+                        val resume = request != null && request.result == null
+                        if (resume) Text(stringResource(R.string.writer_resume_notice), style = type.bodyMedium)
+                        WorkspaceInput(!busy) { workspace ->
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                                WriterAction(R.drawable.ms_check, if (resume) R.string.writer_resume else R.string.writer_save_workspace,
+                                    !busy && workspace != null, primary = true) { workspace?.let(writer::setWorkspace) }
+                            }
                         }
                     } else if (request == null) {
                         if (!demo) writing.origin?.let { Text(it, style = type.bodySmall, color = palette.onSurfaceVariant) }
@@ -180,7 +195,7 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                 }
                 if (request != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     WriterAction(R.drawable.ms_delete, R.string.discard, !busy) { writer.discard(request); close() }
-                    if (here && request.result != null) {
+                    if (!writing.needsWorkspace && here && request.result != null) {
                         if (request.outputs.isNotEmpty()) {
                             WriterAction(R.drawable.ms_attach_file, R.string.writer_stage,
                                 !busy && canAttach && files.selected.isNotEmpty(), primary = files.selected.isNotEmpty()) {
@@ -193,7 +208,7 @@ internal fun WriterPanel(store: WorkspaceStore, state: Workspace, chat: Conversa
                             if (store.insertAnswer(request, state.visit)) close()
                             else files.notice = R.string.writer_unavailable
                         }
-                    } else if (here && writing.issue != null) {
+                    } else if (!writing.needsWorkspace && here && writing.issue != null) {
                         WriterAction(R.drawable.ms_refresh, R.string.retry, !busy && writable) { if (canGenerate()) writer.retry() }
                     }
                 }
@@ -307,7 +322,18 @@ internal fun WriterAction(@DrawableRes icon: Int, label: String, enabled: Boolea
 }
 
 @Composable
-private fun PairingInput(link: String, preview: String?, enabled: Boolean, update: (String) -> Unit, connect: () -> Unit) {
+private fun WorkspaceInput(enabled: Boolean, actions: @Composable (WriterWorkspace?) -> Unit) {
+    var username by remember { mutableStateOf("") }
+    val workspace = remember(username) { WriterWorkspace.from(username) }
+    Field(username, { username = it }, stringResource(R.string.writer_username), enabled = enabled,
+        keyboard = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false))
+    Text(workspace?.directory ?: stringResource(R.string.writer_username_hint), style = type.bodySmall,
+        color = if (username.isNotEmpty() && workspace == null) palette.error else palette.onSurfaceVariant)
+    actions(workspace)
+}
+
+@Composable
+private fun PairingInput(link: String, preview: String?, enabled: Boolean, update: (String) -> Unit, connect: (WriterWorkspace) -> Unit) {
     val context = LocalContext.current
     var scanning by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
@@ -322,21 +348,25 @@ private fun PairingInput(link: String, preview: String?, enabled: Boolean, updat
         transformation = PasswordVisualTransformation(), keyboard = KeyboardOptions(keyboardType = KeyboardType.Password))
     if (preview != null) Text(stringResource(R.string.writer_verify, preview),
         Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = type.titleSmall)
-    Row(Modifier.fillMaxWidth()) {
-        WriterAction(R.drawable.ms_qr_code_scanner, R.string.writer_scan, enabled) {
-            problem = null
-            when {
-                !context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA) -> problem = R.string.writer_camera_error
-                context.cameraAllowed() -> scanning = true
-                else -> permission.launch(Manifest.permission.CAMERA)
+    WorkspaceInput(enabled) { workspace ->
+        Row(Modifier.fillMaxWidth()) {
+            WriterAction(R.drawable.ms_qr_code_scanner, R.string.writer_scan, enabled) {
+                problem = null
+                when {
+                    !context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA) -> problem = R.string.writer_camera_error
+                    context.cameraAllowed() -> scanning = true
+                    else -> permission.launch(Manifest.permission.CAMERA)
+                }
+            }
+            WriterAction(R.drawable.ms_content_paste, R.string.writer_paste, enabled) {
+                val clip = context.readClip()?.takeIf { it.itemCount == 1 }?.getItemAt(0)
+                accept(clip?.text?.toString().orEmpty())
+            }
+            Spacer(Modifier.weight(1f))
+            WriterAction(R.drawable.ms_check, R.string.writer_pair, enabled && preview != null && workspace != null, primary = true) {
+                workspace?.let(connect)
             }
         }
-        WriterAction(R.drawable.ms_content_paste, R.string.writer_paste, enabled) {
-            val clip = context.readClip()?.takeIf { it.itemCount == 1 }?.getItemAt(0)
-            accept(clip?.text?.toString().orEmpty())
-        }
-        Spacer(Modifier.weight(1f))
-        WriterAction(R.drawable.ms_check, R.string.writer_pair, enabled && preview != null, primary = true, click = connect)
     }
     if (problem != null || preview == null && link.isNotBlank()) {
         Text(stringResource(problem ?: R.string.writer_invalid), color = palette.error)

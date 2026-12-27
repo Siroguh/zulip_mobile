@@ -5,8 +5,19 @@ import kotlinx.coroutines.flow.*
 import java.util.Collections
 import java.util.UUID
 
-/** A separate credential, never passed to ChatClient or exposed in composer state. */
-class WriterConnection(val origin: String, val token: String)
+/** This component is also used literally in an OpenCode permission pattern. */
+class WriterWorkspace private constructor(val username: String) {
+    val directory = "/home/$username/zulip-opencode"
+
+    companion object {
+        private val simpleName = Regex("[A-Za-z_][A-Za-z0-9_-]{0,31}")
+        fun from(username: String): WriterWorkspace? = username.takeIf(simpleName::matches)?.let(::WriterWorkspace)
+    }
+}
+
+/** A separate credential, never passed to ChatClient or exposed in composer state.
+ * A saved connection without a workspace must be configured before any remote use. */
+class WriterConnection(val origin: String, val token: String, val workspace: WriterWorkspace?)
 
 const val WRITING_FILE_LIMIT = 6
 const val WRITING_BYTE_LIMIT = 8 * 1024 * 1024
@@ -48,7 +59,7 @@ class WritingRequest(val destination: String, val label: String, val instruction
 }
 
 interface WritingService {
-    suspend fun pair(link: String): WriterConnection
+    suspend fun pair(link: String, workspace: WriterWorkspace): WriterConnection
     suspend fun version(connection: WriterConnection): String
     suspend fun submit(connection: WriterConnection, request: WritingRequest)
     /** Null while queued or generating. Never return streamed or intermediate content. */
@@ -65,8 +76,11 @@ class WriterStorage(val service: WritingService, val connection: WriterConnectio
 
 enum class WritingIssue { Pair, PairRejected, PairNetwork, PairTls, Connection, Session, Generation, Storage, Test }
 class PairingFailure(val issue: WritingIssue) : Exception()
-data class WritingState(val origin: String?, val request: WritingRequest?, val saving: Boolean = false,
+data class WritingState(val origin: String?, val request: WritingRequest?, val needsWorkspace: Boolean, val saving: Boolean = false,
                         val issue: WritingIssue? = null, val version: String? = null)
+
+private fun WriterConnection?.writingState(request: WritingRequest?) =
+    WritingState(this?.origin, request, needsWorkspace = this != null && workspace == null)
 
 /** One outstanding composition per account. Only the initial handoff needs to finish before leaving. */
 class MessageWriter internal constructor(private val scope: CoroutineScope, storage: WriterStorage) {
@@ -74,7 +88,7 @@ class MessageWriter internal constructor(private val scope: CoroutineScope, stor
     private val save = storage.save
     private var connection = storage.connection
     private val foreground = MutableStateFlow(false)
-    private val mutable = MutableStateFlow(WritingState(connection?.origin, storage.request))
+    private val mutable = MutableStateFlow(connection.writingState(storage.request))
     val state = mutable.asStateFlow()
     private var work: Job? = null
 
@@ -96,15 +110,29 @@ class MessageWriter internal constructor(private val scope: CoroutineScope, stor
             throw CancellationException("Could not save composition")
         }
         connection = next
-        mutable.value = WritingState(next?.origin, request)
+        mutable.value = next.writingState(request)
     }
 
-    fun pair(link: String) {
+    fun setWorkspace(workspace: WriterWorkspace) {
+        val saved = connection ?: return
+        if (saved.workspace != null || mutable.value.saving) return
+        val bound = WriterConnection(saved.origin, saved.token, workspace)
+        val pending = mutable.value.request
+        mutable.update { it.copy(saving = true, issue = null) }
+        work = scope.launch {
+            persist(bound, pending)
+            if (foreground.value && pending != null && pending.result == null) process(bound, pending)
+        }
+    }
+
+    fun pair(link: String, workspace: WriterWorkspace) {
         if (mutable.value.request != null || mutable.value.saving) return
         mutable.update { it.copy(saving = true, issue = null) }
         work = scope.launch {
             try {
-                persist(service.pair(link.trim()), null)
+                val paired = service.pair(link.trim(), workspace)
+                check(paired.workspace?.directory == workspace.directory)
+                persist(paired, null)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -115,7 +143,7 @@ class MessageWriter internal constructor(private val scope: CoroutineScope, stor
 
     fun testConnection() {
         val server = connection ?: return
-        if (mutable.value.request != null || mutable.value.saving) return
+        if (server.workspace == null || mutable.value.request != null || mutable.value.saving) return
         mutable.update { it.copy(saving = true, version = null, issue = null) }
         work = scope.launch {
             try {
@@ -148,41 +176,43 @@ class MessageWriter internal constructor(private val scope: CoroutineScope, stor
 
     private fun start(request: WritingRequest) {
         val server = connection ?: return
-        if (mutable.value.saving) return
+        if (server.workspace == null || mutable.value.saving) return
         mutable.update { it.copy(saving = request !== it.request, issue = null) }
-        work = scope.launch {
-            try {
-                // A lost acknowledgement can be retried with the same session and prompt IDs.
-                if (request !== mutable.value.request) persist(server, request)
-                if (!request.queued) {
-                    service.submit(server, request)
-                    ensureActive()
-                    persist(server, request.accepted())
-                }
-                var interval = 1500L
-                while (isActive) {
-                    foreground.first { it }
-                    val answer = service.answerWithFiles(server, request)
-                    ensureActive()
-                    if (answer != null) {
-                        if (answer.text.isBlank() && answer.files.isEmpty()) throw GenerationFailed()
-                        persist(server, request.completed(answer))
-                        break
-                    }
-                    withTimeoutOrNull(interval) { foreground.first { !it } }
-                    interval = (interval * 2).coerceAtMost(10000L)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
+        work = scope.launch { process(server, request) }
+    }
+
+    private suspend fun CoroutineScope.process(server: WriterConnection, request: WritingRequest) {
+        try {
+            // A lost acknowledgement can be retried with the same session and prompt IDs.
+            if (request !== mutable.value.request) persist(server, request)
+            if (!request.queued) {
+                service.submit(server, request)
                 ensureActive()
-                val issue = when (e) {
-                    is GenerationFailed -> WritingIssue.Generation
-                    is WritingSessionFailure -> WritingIssue.Session
-                    else -> WritingIssue.Connection
-                }
-                mutable.update { it.copy(issue = issue) }
+                persist(server, request.accepted())
             }
+            var interval = 1500L
+            while (isActive) {
+                foreground.first { it }
+                val answer = service.answerWithFiles(server, request)
+                ensureActive()
+                if (answer != null) {
+                    if (answer.text.isBlank() && answer.files.isEmpty()) throw GenerationFailed()
+                    persist(server, request.completed(answer))
+                    break
+                }
+                withTimeoutOrNull(interval) { foreground.first { !it } }
+                interval = (interval * 2).coerceAtMost(10000L)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ensureActive()
+            val issue = when (e) {
+                is GenerationFailed -> WritingIssue.Generation
+                is WritingSessionFailure -> WritingIssue.Session
+                else -> WritingIssue.Connection
+            }
+            mutable.update { it.copy(issue = issue) }
         }
     }
 

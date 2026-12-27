@@ -431,12 +431,12 @@ class WorkspaceTest {
 
     @Test fun `writing survives restart and insertion checks destination visit and latest unsent text`() = runTest {
         val client = Client()
-        val connection = WriterConnection("https://writer.example.org", "test")
+        val connection = WriterConnection("https://writer.example.org", "test", WriterWorkspace.from("sample"))
         var saved: WritingRequest? = null
         var submissions = 0
         var polls = 0
         val service = object : WritingService {
-            override suspend fun pair(link: String) = connection
+            override suspend fun pair(link: String, workspace: WriterWorkspace) = connection
             override suspend fun version(connection: WriterConnection) = "2.6.6"
             override suspend fun submit(connection: WriterConnection, request: WritingRequest) {
                 assertEquals(saved?.id, request.id)
@@ -500,7 +500,7 @@ class WorkspaceTest {
             }
         }
         val service = object : WritingService {
-            override suspend fun pair(link: String): WriterConnection = error("unexpected pairing")
+            override suspend fun pair(link: String, workspace: WriterWorkspace): WriterConnection = error("unexpected pairing")
             override suspend fun version(connection: WriterConnection): String = error("unexpected connection")
             override suspend fun submit(connection: WriterConnection, request: WritingRequest) = error("unexpected submission")
             override suspend fun answer(connection: WriterConnection, request: WritingRequest): String = error("unexpected poll")
@@ -509,7 +509,7 @@ class WorkspaceTest {
         val output = WritingFile("out.txt", "text/plain", byteArrayOf(2))
         val fileOnly = WritingRequest(first.key, "title", "", queued = true, result = "", inputs = listOf(input), outputs = listOf(output))
         val answer = fileOnly.completed(WritingAnswer("Reply", listOf(output, WritingFile("other.txt", "text/plain", byteArrayOf(3)))))
-        val connection = WriterConnection("https://writer.example.org", "test")
+        val connection = WriterConnection("https://writer.example.org", "test", WriterWorkspace.from("sample"))
         var saved: WritingRequest? = answer
         val store = WorkspaceStore(client, this, writerStorage = WriterStorage(service, connection, answer) { _, value -> saved = value })
         val other = WorkspaceStore(client, this, writerStorage = WriterStorage(service, connection, fileOnly) { _, _ -> fail() })

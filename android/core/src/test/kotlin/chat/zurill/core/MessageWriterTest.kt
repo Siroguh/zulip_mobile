@@ -8,17 +8,88 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class MessageWriterTest {
     private val chat = Conversation.Thread(Channel(7, "design"), "Layout")
-    private val connection = WriterConnection("https://writer.example.org", "test")
+    private val workspace = checkNotNull(WriterWorkspace.from("sample"))
+    private val connection = WriterConnection("https://writer.example.org", "test", workspace)
     private val submissions = mutableListOf<WritingRequest>()
     private val answer = CompletableDeferred<String>()
     private val service = object : WritingService {
-        override suspend fun pair(link: String) = connection
+        override suspend fun pair(link: String, workspace: WriterWorkspace) = connection
         override suspend fun version(connection: WriterConnection) = "2.6.6"
         override suspend fun submit(connection: WriterConnection, request: WritingRequest) {
             submissions += request
             if (submissions.size == 1) error("Dropped acknowledgement")
         }
         override suspend fun answer(connection: WriterConnection, request: WritingRequest) = answer.await()
+    }
+
+    @Test fun `workspace accepts only a single literal Linux username`() {
+        for (invalid in listOf("", " ", " user", "user ", "user\n", "user name", ".", "..", "a.b", "a/../b", "a/b", "a\\b",
+            "~", "*", "a?", "[a]", "a{b,c}", "a%2fb", "user:host", "user@host", "-name", "123", "é", "a\u0000", "a".repeat(33))) {
+            assertNull(WriterWorkspace.from(invalid))
+        }
+        for (name in listOf("a", "_test", "Sample-1_2", "a".repeat(32))) {
+            assertEquals("/home/$name/zulip-opencode", WriterWorkspace.from(name)!!.directory)
+        }
+    }
+
+    @Test fun `legacy requests wait for a committed workspace and resume only the original request`() = runTest {
+        val legacy = WriterConnection(connection.origin, connection.token, null)
+        for (queued in listOf(false, true)) {
+            val pending = WritingRequest(chat.key, "title", "instruction", queued = queued,
+                inputs = listOf(WritingFile("file.txt", "text/plain", byteArrayOf(1))))
+            var saved: WriterConnection? = null
+            var polls = 0
+            val checking = object : WritingService by service {
+                override suspend fun submit(connection: WriterConnection, request: WritingRequest) {
+                    assertSame(saved, connection)
+                    assertSame(pending, request)
+                    submissions += request
+                }
+                override suspend fun answer(connection: WriterConnection, request: WritingRequest): String {
+                    assertSame(saved, connection)
+                    assertEquals(pending.id, request.id)
+                    polls++
+                    return "done"
+                }
+                override suspend fun answerWithFiles(connection: WriterConnection, request: WritingRequest) =
+                    WritingAnswer(answer(connection, request))
+            }
+            val writer = MessageWriter(this, WriterStorage(checking, legacy, pending) { next, request ->
+                if (saved == null) assertSame(pending, request)
+                saved = next
+            })
+            writer.visible(true); writer.retry(); runCurrent()
+            assertTrue(writer.state.value.needsWorkspace)
+            assertNull(saved)
+            assertTrue(submissions.isEmpty())
+            assertEquals(0, polls)
+            writer.setWorkspace(workspace); runCurrent()
+            assertFalse(writer.state.value.needsWorkspace)
+            assertEquals(legacy.token, saved!!.token)
+            assertEquals(legacy.origin, saved!!.origin)
+            assertSame(workspace, saved!!.workspace)
+            assertEquals(if (queued) 0 else 1, submissions.size)
+            assertEquals(1, polls)
+            assertEquals("done", writer.state.value.request!!.result)
+            assertSame(pending.inputs.single(), writer.state.value.request!!.inputs.single())
+            writer.setWorkspace(checkNotNull(WriterWorkspace.from("other"))); runCurrent()
+            assertSame(workspace, saved!!.workspace)
+            submissions.clear()
+        }
+    }
+
+    @Test fun `missing workspace blocks tests and generation even if setup cannot be saved`() = runTest {
+        val legacy = WriterConnection(connection.origin, connection.token, null)
+        val writer = MessageWriter(this, WriterStorage(service, legacy) { _, _ -> error("Storage") })
+        writer.testConnection(); writer.compose(chat, "instruction"); runCurrent()
+        assertNull(writer.state.value.version)
+        assertNull(writer.state.value.issue)
+        writer.setWorkspace(workspace); runCurrent()
+        assertTrue(writer.state.value.needsWorkspace)
+        assertEquals(WritingIssue.Storage, writer.state.value.issue)
+        writer.compose(chat, "instruction"); runCurrent()
+        assertTrue(submissions.isEmpty())
+        assertNull(writer.state.value.request)
     }
 
     @Test fun `writing files validate metadata and snapshot bytes and both bounded lists independently`() {
@@ -107,7 +178,7 @@ class MessageWriterTest {
         var paired: WriterConnection? = null
         val writer = MessageWriter(this, WriterStorage(service) { server, request -> paired = server; saved = request })
         writer.visible(true)
-        writer.pair("test")
+        writer.pair("test", workspace)
         runCurrent()
         assertSame(connection, paired)
         writer.testConnection()
@@ -169,14 +240,14 @@ class MessageWriterTest {
 
     @Test fun `failed re-pair keeps the original server and checking it never dispatches a prompt`() = runTest {
         val failing = object : WritingService by service {
-            override suspend fun pair(link: String): WriterConnection = throw PairingFailure(WritingIssue.PairRejected)
+            override suspend fun pair(link: String, workspace: WriterWorkspace): WriterConnection = throw PairingFailure(WritingIssue.PairRejected)
             override suspend fun version(connection: WriterConnection): String {
                 assertSame(this@MessageWriterTest.connection, connection)
                 return "2.6.6"
             }
         }
         val writer = MessageWriter(this, WriterStorage(failing, connection) { _, _ -> fail("Unexpected write") })
-        writer.pair("expired")
+        writer.pair("expired", workspace)
         runCurrent()
         assertEquals(WritingIssue.PairRejected, writer.state.value.issue)
         assertEquals(connection.origin, writer.state.value.origin)

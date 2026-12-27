@@ -7,6 +7,12 @@
     <string name="writer_scan">Escanear código QR</string>
     <string name="writer_paste">Pegar enlace</string>
     <string name="writer_link">Enlace de vinculación</string>
+    <string name="writer_username">Usuario de Linux del servidor</string>
+    <string name="writer_username_hint">Empieza con A–Z, a–z o _. Después también puedes usar dígitos y guiones. Máximo 32 caracteres.</string>
+    <string name="writer_upgrade">Introduce el usuario de Linux de tu espacio de trabajo actual de OpenCode. Comprueba el directorio antes de guardar. Se conservarán la conexión y la solicitud guardada.</string>
+    <string name="writer_resume_notice">Al guardar se reanudará la solicitud pendiente con los archivos seleccionados.</string>
+    <string name="writer_resume">Guardar espacio de trabajo y reanudar solicitud</string>
+    <string name="writer_save_workspace">Guardar espacio de trabajo</string>
     <string name="writer_verify">Verificar dirección:\n%1$s</string>
     <string name="writer_pair">Conectar</string>
     <string name="writer_test">Probar conexión</string>

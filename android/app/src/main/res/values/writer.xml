@@ -8,6 +8,12 @@
     <string name="writer_scan">Scan QR code</string>
     <string name="writer_paste">Paste link</string>
     <string name="writer_link">Pairing link</string>
+    <string name="writer_username">Remote Linux username</string>
+    <string name="writer_username_hint">Start with A–Z, a–z or _. Then you can also use digits and hyphens. Up to 32 characters.</string>
+    <string name="writer_upgrade">Enter the Linux username for your existing OpenCode workspace. Check the directory before saving. Your connection and saved request will be kept.</string>
+    <string name="writer_resume_notice">Saving resumes your pending request, including any selected files.</string>
+    <string name="writer_resume">Save workspace and resume request</string>
+    <string name="writer_save_workspace">Save workspace</string>
     <string name="writer_verify">Verify address:\n%1$s</string>
     <string name="writer_pair">Connect</string>
     <string name="writer_test">Test connection</string>

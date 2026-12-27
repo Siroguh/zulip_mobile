@@ -16,13 +16,12 @@ private val privateTool = Regex("(?:^|[^a-z])(?:read|execute|shell|webfetch|webs
 
 private fun ByteArray.sha256() = MessageDigest.getInstance("SHA-256").digest(this).toHexString()
 
-private const val OUTPUT_ROOT = OpenCode.WRITING_DIRECTORY + "/"
 private val segment = Regex("[\\p{L}\\p{M}\\p{N}()_ .-]+")
 
 // Reject ambiguous components before URL encoding. A write input may already be location-relative.
-private fun outputPath(raw: String, allowRelative: Boolean = false): String? {
-    if (raw.length > 1024 || (!allowRelative && !raw.startsWith(OUTPUT_ROOT))) return null
-    val path = raw.removePrefix(OUTPUT_ROOT)
+private fun outputPath(root: String, raw: String, allowRelative: Boolean = false): String? {
+    if (raw.length > 1024 || (!allowRelative && !raw.startsWith(root))) return null
+    val path = raw.removePrefix(root)
     return path.takeIf { it.split('/').all { part ->
         part.length in 1..255 && part.trim() == part && !part.startsWith('.') && !part.endsWith('.') &&
             segment.matches(part) && part.toByteArray().size <= 255
@@ -47,7 +46,7 @@ private val partialNotice = Regex("""Saved ([1-9]\d*) of [1-9]\d* images: (.+) \
 private val videoNotice = Regex("""Video request finished\. Saved (?:video|([1-9]\d*) videos): (.+)\.""")
 
 // V2's generator reports the actual extension in the first line. Never scan prose, warnings or failed paths.
-private fun noticePaths(text: String, metadata: JsonObject): List<String> {
+private fun noticePaths(root: String, text: String, metadata: JsonObject): List<String> {
     require(text.length <= 16384)
     val image = metadata.string("source")!!.contains("image")
     val kind = if (image) "image" else "video"
@@ -67,7 +66,7 @@ private fun noticePaths(text: String, metadata: JsonObject): List<String> {
     val paths = match.groupValues[2].split(", ")
     require(count == paths.size)
     return paths.mapIndexed { index, raw ->
-        val path = requireNotNull(outputPath(raw))
+        val path = requireNotNull(outputPath(root, raw))
         require(fileMime(path).startsWith("$kind/"))
         if ("path" in metadata) {
             val target = requireNotNull(metadata.string("path"))
@@ -86,7 +85,8 @@ private fun String.namesFile(path: String): Boolean {
 }
 
 /** One matched turn only. Keep bounded file references across history pages; fetch nothing before success. */
-internal class OpenCodeFiles(private val session: String, inputs: List<WritingFile>) {
+internal class OpenCodeFiles(private val session: String, inputs: List<WritingFile>, workspace: WriterWorkspace) {
+    private val root = workspace.directory + "/"
     private val inputHashes by lazy { inputs.map { it.bytes().sha256() }.toSet() }
     private val generatedMessages = mutableMapOf<String, List<String>>()
     private val written = mutableSetOf<String>()
@@ -110,7 +110,7 @@ internal class OpenCodeFiles(private val session: String, inputs: List<WritingFi
             if (name == "write") {
                 val input = state["input"] as? JsonObject ?: continue
                 val field = listOfNotNull(input["path"], input["filePath"], input["file_path"]).distinct().singleOrNull()
-                val path = (field as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { outputPath(it, allowRelative = true) }
+                val path = (field as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { outputPath(root, it, allowRelative = true) }
                 if (path == null || written.size >= 32) omitted = true else written.add(path)
             }
             for (item in state["content"] as? JsonArray ?: continue) {
@@ -129,7 +129,7 @@ internal class OpenCodeFiles(private val session: String, inputs: List<WritingFi
             omitted = true
         else optional {
             check(id !in generatedMessages)
-            val paths = noticePaths(message.getValue("text").jsonPrimitive.content, metadata)
+            val paths = noticePaths(root, message.getValue("text").jsonPrimitive.content, metadata)
             if (paths.size > WRITING_FILE_LIMIT) omitted = true
             generatedMessages[id] = paths.take(WRITING_FILE_LIMIT)
         }
@@ -194,12 +194,12 @@ internal class OpenCodeFiles(private val session: String, inputs: List<WritingFi
             check(asset.string("mime") == fileMime(path))
             if ("name" in asset) check(asset.string("name") == path.substringAfterLast('/'))
             if ("environmentID" in asset) check(asset.string("environmentID") == "local")
-            if ("path" in asset) check(asset.string("path") == OUTPUT_ROOT + path)
-            val localKey = "file:local:$OUTPUT_ROOT$path"
+            if ("path" in asset) check(asset.string("path") == root + path)
+            val localKey = "file:local:$root$path"
             if (asset.string("key")?.startsWith("file:") == true) check(asset.string("key") == localKey)
             if ("blobID" in asset) add(asset, asset.string("blobID")?.let { "blob:$it" })
             else {
-                check(asset.string("path") == OUTPUT_ROOT + path && asset.string("key") == localKey)
+                check(asset.string("path") == root + path && asset.string("key") == localKey)
                 val size = asset["bytes"]?.jsonPrimitive?.int
                 check(size == null || size in 0..WRITING_BYTE_LIMIT)
                 addPath(path, size)
@@ -212,7 +212,7 @@ internal class OpenCodeFiles(private val session: String, inputs: List<WritingFi
         for (path in written) {
             if (path in generated) continue // A rejected generated blob must never fall back to a write.
             val name = path.substringAfterLast('/')
-            if (text.namesFile(OUTPUT_ROOT + path) || text.namesFile(path) ||
+            if (text.namesFile(root + path) || text.namesFile(path) ||
                 (written.count { it.substringAfterLast('/') == name } == 1 && text.namesFile(name))) addPath(path)
         }
     }
@@ -229,6 +229,7 @@ internal class OpenCodeFiles(private val session: String, inputs: List<WritingFi
             val limit = attachment.size ?: remaining
             check(limit <= remaining)
             val uri = attachment.uri
+            check(originalLocation || uri?.startsWith("data:", ignoreCase = true) == true)
             val mime = attachment.mime
             var name = attachment.name
             val bytes = when {

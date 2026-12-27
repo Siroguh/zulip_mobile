@@ -30,7 +30,6 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
     }
 
     companion object {
-        const val WRITING_DIRECTORY = "/home/writer/zulip-opencode"
         private const val JSON_LIMIT = 2L * 1024 * 1024
         // The inbox acknowledgement can echo all inputs. One history page can hold both directions.
         private const val ENCODED_LIMIT = (WRITING_BYTE_LIMIT / 3L + WRITING_FILE_LIMIT) * 4
@@ -38,13 +37,13 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
         // V2 checks internal edits relative to the location and external edits by canonical
         // absolute path. A parent traversal can still be inside a larger project worktree.
         // Shell, browser and external tools require a server-side filesystem sandbox.
-        private val writingPermissions = buildJsonArray {
+        private fun WriterWorkspace.writingPermissions() = buildJsonArray {
             fun rule(action: String, resource: String, effect: String) = addJsonObject {
                 put("action", action); put("resource", resource); put("effect", effect)
             }
             rule("*", "*", "allow")
             rule("edit", "/*", "deny")
-            rule("edit", "$WRITING_DIRECTORY/*", "allow")
+            rule("edit", "$directory/*", "allow")
             for (path in listOf("..", "../*", "*/..", "*/../*")) rule("edit", path, "deny")
         }
 
@@ -80,14 +79,17 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
         private fun HttpUrl.origin() = newBuilder().encodedPath("/").build().toString().dropLast(1)
     }
 
-    override suspend fun pair(link: String): WriterConnection {
+    override suspend fun pair(link: String, workspace: WriterWorkspace): WriterConnection {
         val url = requireNotNull(pairingUrl(link))
         val token = exchange(url) { jsonBody() }.string("token")
         require(!token.isNullOrBlank())
-        return WriterConnection(url.origin(), token)
+        return WriterConnection(url.origin(), token, workspace)
     }
 
+    private fun WriterConnection.requireWorkspace() = workspace ?: throw WritingSessionFailure()
+
     override suspend fun version(connection: WriterConnection): String {
+        connection.requireWorkspace()
         val version = connection.api("info").string("version")
         return requireNotNull(version?.takeIf { it.matches(Regex("[A-Za-z0-9.+_-]{1,80}")) })
     }
@@ -99,25 +101,30 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
         return exchange(url, Credentials.basic("opencode", token), body, mediaRefs = mediaRefs) { jsonBody(limit) }
     }
 
+    private fun WriterWorkspace.verifySession(response: JsonObject, session: String) {
+        val data = response["data"] as? JsonObject ?: throw WritingSessionFailure()
+        if (data.string("id") != session || data["location"] != buildJsonObject { put("directory", directory) } ||
+            data["permissions"] != writingPermissions()) throw WritingSessionFailure()
+    }
+
     override suspend fun submit(connection: WriterConnection, request: WritingRequest) {
+        val workspace = connection.requireWorkspace()
         val session = "ses_${request.id}"
         val prompt = "msg_${request.id}"
         // Session creation can echo a nonexistent directory, or return an existing session
         // unchanged on retry. Resolve the location and verify the actual session every time.
         try {
             val location = connection.api("location") {
-                addQueryParameter("location[directory]", WRITING_DIRECTORY)
+                addQueryParameter("location[directory]", workspace.directory)
             }
-            if (location.string("directory") != WRITING_DIRECTORY) throw WritingSessionFailure()
+            if (location.string("directory") != workspace.directory) throw WritingSessionFailure()
             val created = connection.api("session", buildJsonObject {
                 put("id", session)
                 put("title", "Zurill")
-                putJsonObject("location") { put("directory", WRITING_DIRECTORY) }
-                put("permissions", writingPermissions)
-            })["data"] as? JsonObject
-            if (created?.string("id") != session ||
-                (created["location"] as? JsonObject)?.string("directory") != WRITING_DIRECTORY ||
-                created["permissions"] != writingPermissions) throw WritingSessionFailure()
+                putJsonObject("location") { put("directory", workspace.directory) }
+                put("permissions", workspace.writingPermissions())
+            })
+            workspace.verifySession(created, session)
         } catch (e: CancellationException) {
             throw e
         } catch (_: IllegalStateException) {
@@ -148,8 +155,11 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
         withContext(Dispatchers.Default) { connection.completedTurn(request) }
 
     private suspend fun WriterConnection.completedTurn(request: WritingRequest): WritingAnswer? {
+        val workspace = requireWorkspace()
         val session = "ses_${request.id}"
-        val files = OpenCodeFiles(session, request.inputs)
+        // An accepted request can predate the local workspace binding or have moved on the server.
+        workspace.verifySession(api("session/$session"), session)
+        val files = OpenCodeFiles(session, request.inputs, workspace)
         var cursor: String? = null
         val seen = mutableSetOf<String>()
         var matched = false
@@ -185,7 +195,7 @@ class OpenCode internal constructor(builder: OkHttpClient.Builder) : WritingServ
                             readFile = { relative, limit ->
                                 val url = "$origin/api/fs/read".toHttpUrl().newBuilder()
                                 for (segment in relative.split('/')) url.addPathSegment(segment)
-                                url.addQueryParameter("location[directory]", WRITING_DIRECTORY)
+                                url.addQueryParameter("location[directory]", workspace.directory)
                                 download(url.build(), limit)
                             })
                     }
