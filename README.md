@@ -23,7 +23,7 @@ Kotlin, Jetpack Compose, Material 3, coroutines, OkHttp, kotlinx.serialization, 
 
 ## Setup
 
-Install the APK from **Tags**. Enter your Zulip organization’s HTTPS address and sign in.
+Install the [Android APK from Tangled](https://tangled.org/siroguh.tngl.sh/zulip_mobile/tags/v0.1.22). Enter your Zulip organization’s HTTPS address and sign in.
 
 Point your AI agent to this repository and ask it to walk you through Zurill’s setup and settings.
 
