@@ -1,8 +1,24 @@
-What you buy
+Free use of Zurill
 
-Zurill is an independent Android app for connecting to Zulip servers. You pay once through the seller or store. There is no Zurill subscription, automatic renewal or separate in-app license activation. The purchase covers the app. Hosting, mobile data and optional services such as AI or calls may have separate charges.
+Zurill is an independent Android app for connecting to Zulip servers. Personal and noncommercial use is free, subject to the company rules below. Hosting, mobile data and optional services such as AI or calls may have separate charges.
 
-Before placing a paid order, check who is selling to you, the total price including applicable taxes, the payment method, when and how you will receive the download, and any store rules on devices and repeat downloads. Correct any errors before confirming payment. Keep the order confirmation and the terms offered at checkout. If a store sells to you in its own name, it is the seller for that transaction.
+This is a summary. Zurill’s license combines PolyForm Noncommercial 1.0.0 with a mandatory Zurill rider. The two apply together, and the rider takes precedence in case of conflict. Read the full license in Licenses and notices → Zurill.
+
+Company use
+
+The employee threshold applies only to for-profit businesses. PolyForm’s permissions for noncommercial organizations continue to apply to other organizations that qualify. Companies with fewer than 10 employees can use and modify Zurill for ordinary internal purposes free of charge.
+
+Companies with 10 or more employees must purchase a separate written license through hugo@villarroya.org before any use of Zurill or a derivative by or on behalf of the company. This includes internal and noncommercial use, even by a single employee or contractor.
+
+Count all full-time and part-time employees across the entire company worldwide. If the company reaches 10 employees, it must obtain the license before continuing use. Your personal use unrelated to the company remains free.
+
+Modifying and sharing Zurill
+
+For permitted purposes, you can use, copy, modify and redistribute Zurill and derivative works worldwide in source or binary form. Share them free of charge under the combined terms. Include the complete rider and PolyForm text with every copy, even a partial copy. Keep all required notices and prior change notices, and describe your changes clearly. No trademark rights are granted. Do not present modified versions as official or imply endorsement without permission.
+
+No one may distribute Zurill or a derivative commercially or monetize it, regardless of company size. This includes charging for copies or access, bundling it with a paid product, offering it as a commercial service, or earning advertising revenue from it. A separate written license must expressly authorize any exception.
+
+Third-party code, fonts, artwork and data remain under their own licenses. Those licenses take precedence for the material they cover. See Licenses and notices and Source code for the terms and the source files available under the Mozilla Public License 2.0.
 
 Compatibility and use
 
@@ -10,34 +26,6 @@ You need Android 13 or later. Live use requires internet access and a compatible
 
 Use only accounts and material you have permission to access or share. Follow your organization’s rules, especially when exporting conversations or sending files to external services. Check recipients and generated content before sending. You retain your rights in your content.
 
-Your license
+Warranty and liability
 
-With your purchase, the copyright holder grants you a non-exclusive license to install and use the original parts of Zurill on compatible devices you control, within the scope of your order. There is no recurring license fee. The copyright holder retains ownership. Except where the law or a separate license permits it, you may not redistribute, resell, sublicense, modify or reverse engineer those parts. This does not restrict statutory rights, including rights to make necessary backup copies, study the software or achieve interoperability.
-
-Third-party code, fonts, artwork and data remain under their own licenses. Those licenses take precedence for the material they cover. See Licenses and notices and Source code for the terms and the source files available under the Mozilla Public License 2.0.
-
-Support, updates and remedies
-
-For app support or a complaint, use the contact above. For billing or download problems, contact the seller on your receipt. Include the order reference if relevant. Keep passwords, keys and private conversations out of support requests.
-
-The seller is responsible for supply and conformity under applicable law. This includes informing you of and providing required updates, including security updates, for the legally required period. Install them promptly. Additional features and ongoing support are included to the extent promised in the offer or required by law.
-
-If the app is not supplied or does not work as agreed, you can ask the seller to supply it or bring it into conformity free of charge. Where the legal conditions are met, you may claim a price reduction or end the contract and receive a refund. Store refund policies may give you additional options.
-
-Withdrawal from an online purchase
-
-In Spain and elsewhere in the EU, consumers generally have 14 calendar days from the conclusion of the contract to withdraw from a digital download purchase without giving a reason. The period may be extended if required information was missing.
-
-For paid digital content supplied without a physical medium, the exception in Article 103(m) of Spain’s consolidated consumer law (Royal Legislative Decree 1/2007) requires all of the following:
-
-• Before supply starts, you expressly consent at checkout to supply starting during the withdrawal period, by a separate affirmative action.
-• You expressly acknowledge that you will lose your right to withdraw once supply begins.
-• The seller provides the required contract confirmation, including that consent and acknowledgment, on a durable medium such as email, and supply has begun.
-
-Accepting these terms alone does not waive your right. Withdrawal is separate from your rights if the app is faulty.
-
-To withdraw, send the seller a clear statement before the deadline, for example by email or post. Identify yourself and the order. You may use the model form supplied at checkout or the online withdrawal function where available. Keep proof of submission. For a valid EU withdrawal, the seller must reimburse you without undue delay and within 14 days of being informed, using the original payment method unless you expressly agree otherwise, at no cost to you.
-
-Liability and disputes
-
-External providers control their own services. Interruptions or changes there can affect Zurill. Liability for loss is determined by applicable law. Nothing here limits liability that the law protects, your mandatory consumer rights, or your right to bring a claim before a competent court or consumer authority, including where you live when the law allows.
+External providers control their own services. Interruptions or changes there can affect Zurill. To the fullest extent permitted by law, the licensor provides Zurill as is, without warranties or liability for resulting losses. You retain all rights and remedies that the law protects, including mandatory consumer rights and rights to make necessary backups, study the software and achieve interoperability.

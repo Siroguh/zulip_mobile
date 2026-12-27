@@ -4,9 +4,9 @@ Zurill is an independent client for Zulip. References to Zulip, Android, OpenCod
 
 Your organization and its providers
 
-You choose a Zulip server, whether hosted by your organization or by a provider such as Zulip Cloud. The organization controls access, history, integrations and available features. Its rules and the terms and privacy policies of the services you use apply. The price of Zurill does not cover third-party fees, plans or credits.
+You choose a Zulip server, whether hosted by your organization or by a provider such as Zulip Cloud. The organization controls access, history, integrations and available features. Its rules and the terms and privacy policies of the services you use apply. Third-party providers may charge for their services, plans or credits.
 
-Registration, password recovery and single sign-on can take you to your organization’s website or an identity provider. Check the address before continuing. Zulip help pages and feedback email go to Zulip. For Zurill support or purchase issues, use the app seller’s contact details.
+Registration, password recovery and single sign-on can take you to your organization’s website or an identity provider. Check the address before continuing. Zulip help pages and feedback email go to Zulip.
 
 Links, calls and media
 

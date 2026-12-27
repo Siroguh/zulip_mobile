@@ -1,8 +1,8 @@
 Who handles your data
 
-Zurill connects your device directly to the Zulip organization you choose. The seller does not receive a copy of your conversations or credentials through ordinary app use. Zurill has no seller-operated activation check, advertising trackers or usage analytics. Your organization and its hosting provider handle account and workspace data under their own arrangements. Ask your organization about access, retention, backups and deletion on its server.
+Zurill connects your device directly to the Zulip organization you choose. Ordinary app use sends no copy of your conversations or credentials to Zurill’s developers or licensing contact. Zurill has no license activation check, advertising trackers or usage analytics.
 
-The seller is the controller for the order and support data it handles. A store selling in its own name explains its processing at checkout. The copyright holder may be different from the seller. Copyright ownership alone does not give access to your data.
+Your organization and its hosting provider handle account and workspace data under their own arrangements. Ask your organization about access, retention, backups and deletion on its server.
 
 Before you sign in
 
@@ -50,18 +50,18 @@ Optional services and copies
 
 Write with OpenCode sends a writing prompt, your instruction and the names, types and original contents of selected files to the server you pair. Its models and tools may process them elsewhere. Zurill does not automatically include your Zulip history, draft, destination or credentials. Sessions allow reads and tool use without further approval. Shell commands and other tools can reach data beyond the working folder. Use an isolated server you trust.
 
-Zurill encrypts the pairing token and one request per account, including input and returned files. Deleting the connection removes the local token. Discarding a request or signing out does not delete the remote session. Uploading a result to Zulip and sending the message are separate actions. Topic summaries use your organization’s server and its chosen AI provider.
+Zurill encrypts the pairing token, remote Linux username and one request per account, including input and returned files. The paired server receives the username as part of the workspace path. Deleting the connection removes the local token and username. Discarding a request or signing out does not delete the remote session. Uploading a result to Zulip and sending the message are separate actions. Topic summaries use your organization’s server and its chosen AI provider.
 
 Linked GIFs load when you ask. A direct request reveals your IP address to the named provider. There is no live GIF catalog search. See Third-party services for details about links, media and other providers.
 
 Printing, sharing, copying or exporting can give other apps, storage services or people a separate copy. Exports can contain private messages or keys. Copies outside Zurill can outlast sign-out. Manage them at their destination. Withdrawing permission for an organization export cannot recall earlier copies. Other participants’ permissions or the organization’s access rights may still allow export.
 
-Orders and support
+Company licensing and correspondence
 
-The seller may receive contact and billing details, order references, dates, amounts and payment or refund status from you or the store. It uses necessary data to process the purchase, deliver the app and provide contractual support. Missing required details can prevent fulfillment. Tax and accounting records are kept to meet legal obligations. The seller uses correspondence and attachments you choose to send to answer questions and, where necessary, for its legitimate interests in resolving issues and defending claims. Omit credentials and redact private content.
+Zurill does not send employee counts or contact the licensing address automatically. If you send a licensing inquiry, the recipient and email providers receive your address, message and any attachments. Omit credentials and redact private content. A separate company license may require contact, company and billing details to arrange and administer the agreement.
 
-Depending on the transaction, recipients can include the store, payment and communication providers, professional advisers and authorities where required by law. Order records are kept for applicable legal periods. Support data is kept as needed to resolve the issue and, where necessary, until related claims are settled or time limits expire. For details of any transfers outside the European Economic Area, the applicable adequacy decision or other safeguards and how to obtain a copy, use the privacy contact above. Services you select may process data in other countries under their own policies.
+Ask the licensing contact about the controller, legal basis, recipients and retention periods for those records, including any accounting obligations or claims. Services you select may process data in other countries under their own policies. Ask the relevant controller about international transfers, applicable safeguards and how to obtain a copy.
 
 Your rights
 
-Contact the seller at the privacy address above about data it holds. Under the GDPR, where applicable, you can request access, correction, erasure, restriction or portability, and object to processing based on legitimate interests. You can withdraw consent at any time without affecting earlier lawful processing. You can also complain to a data protection authority, including Spain’s Agencia Española de Protección de Datos (https://www.aepd.es/). For workspace data, contact your organization; for store records, contact the store.
+Contact your organization about workspace data, the relevant service provider about its records or the licensing contact about licensing correspondence. Where applicable, you can request access, correction, erasure, restriction or portability, and object to processing based on legitimate interests. You can withdraw consent at any time without affecting earlier lawful processing. You can also complain to a competent data protection authority.

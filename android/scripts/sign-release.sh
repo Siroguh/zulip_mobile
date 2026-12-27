@@ -35,8 +35,6 @@ external() {
     printf '%s\n' "$path"
 }
 
-publisher=$(external ZURILL_PUBLISHER public)
-[[ $publisher == *.properties ]] || fail 'ZURILL_PUBLISHER must be a .properties file'
 approval=$(external ZURILL_APPROVAL public)
 out=$(external ZURILL_OUTPUT_DIR directory)
 [[ ! -e $out/$tag && ! -L $out/$tag ]] || fail "Output for $tag already exists"
@@ -61,28 +59,24 @@ apk="$work/app-release-unsigned.apk"
 mapping="$work/release/private/mapping.txt"
 cp app/build/outputs/apk/release/app-release-unsigned.apk "$apk"
 cp app/build/outputs/mapping/release/mapping.txt "$mapping"
-cp -- "$publisher" "$work/publisher.properties"
-ZURILL_PUBLISHER="$work/publisher.properties"
 
 # Parse the record as data, never shell syntax. References identify written decisions;
 # their authenticity and scope must be established by the signing custodian.
-pin=$(python3 -I - "$approval" "$tag" "$ZURILL_PUBLISHER" "$apk" "$mapping" <<'PY'
+pin=$(python3 -I - "$approval" "$tag" "$apk" "$mapping" <<'PY'
 import hashlib
 from pathlib import Path
 import re
 import sys
 from zipfile import ZipFile
 
-approval, tag, publisher, apk, mapping = sys.argv[1:]
+approval, tag, apk, mapping = sys.argv[1:]
 refs = {'ownershipRef', 'trademarkRef', 'distributionRef', 'hostedServicesRef',
-        'privacyRef', 'termsRef', 'taxStoreRef', 'signingCustodyRef'}
-required = refs | {'tag', 'publisherSha256', 'unsignedApkSha256', 'certificateSha256'}
+        'privacyRef', 'termsRef', 'storeRef', 'signingCustodyRef'}
+required = refs | {'tag', 'unsignedApkSha256', 'certificateSha256'}
 try:
     record = Path(approval).read_bytes().decode('ascii')
-    config = Path(publisher).read_bytes()
-    config.decode('utf-8')
 except UnicodeDecodeError:
-    sys.exit('Expected ASCII approval and UTF-8 publisher configuration')
+    sys.exit('Expected an ASCII approval record')
 fields = {}
 for line in record.removesuffix('\n').split('\n'):
     key, sep, value = line.partition('=')
@@ -96,8 +90,6 @@ for key in refs:
     if not (re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:/-]{2,199}', ref)
             and re.search('[A-Za-z]', ref) and re.search('[0-9]', ref)):
         sys.exit(f'{key} requires a written authorization record ID')
-if hashlib.sha256(config).hexdigest() != fields['publisherSha256']:
-    sys.exit('Publisher configuration differs from the reviewed file')
 if Path(apk).stat().st_size > 50 * 1024 * 1024:
     sys.exit('Unsigned APK exceeds 50 MiB')
 if hashlib.sha256(Path(apk).read_bytes()).hexdigest() != fields['unsignedApkSha256']:
@@ -143,7 +135,6 @@ package="^package: name='chat\.zurill\.android' versionCode='[1-9][0-9]*' versio
     fail "Unexpected package, version or debuggable APK for $tag"
 "$tools/zipalign" -c -P 16 4 "$apk"
 java scripts/CheckRelease.java "$apk" ../shared/fixtures
-java scripts/CheckPublisher.java "$apk" "$ZURILL_PUBLISHER"
 
 # Verify the selected certificate before asking apksigner to use the private key.
 store=$(external ZURILL_KEYSTORE secret)
@@ -169,6 +160,7 @@ verified=$("$tools/apksigner" verify --verbose --print-certs -Werr "$signed")
 grep -Fxq 'Number of signers: 1' <<< "$verified" || fail 'Expected exactly one signer'
 grep -Fxq "Signer #1 certificate SHA-256 digest: $pin" <<< "$verified" || fail 'Signed APK certificate mismatch'
 "$tools/zipalign" -c -P 16 4 "$signed"
+java scripts/CheckRelease.java "$signed" ../shared/fixtures
 size=$(stat -c %s -- "$signed")
 (( size <= 50 * 1024 * 1024 )) || fail 'Signed APK exceeds 50 MiB'
 (

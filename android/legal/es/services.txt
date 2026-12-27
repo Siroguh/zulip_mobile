@@ -4,9 +4,9 @@ Zurill es un cliente independiente para Zulip. Las referencias a Zulip, Android,
 
 Tu organización y sus proveedores
 
-Tú eliges el servidor de Zulip, ya lo aloje tu organización o un proveedor como Zulip Cloud. La organización controla el acceso, el historial, las integraciones y las funciones disponibles. Se aplican sus normas y las condiciones y políticas de privacidad de los servicios que uses. El precio de Zurill no cubre tarifas, planes ni créditos de terceros.
+Tú eliges el servidor de Zulip, ya lo aloje tu organización o un proveedor como Zulip Cloud. La organización controla el acceso, el historial, las integraciones y las funciones disponibles. Se aplican sus normas y las condiciones y políticas de privacidad de los servicios que uses. Los proveedores externos pueden cobrar por sus servicios, planes o créditos.
 
-El registro, la recuperación de contraseñas y el inicio de sesión único pueden llevarte al sitio web de tu organización o a un proveedor de identidad. Comprueba la dirección antes de continuar. Zulip gestiona sus páginas de ayuda y recibe los comentarios que le envíes por correo. Para solicitar asistencia sobre Zurill o resolver problemas con la compra, usa los datos de contacto del vendedor de la aplicación.
+El registro, la recuperación de contraseñas y el inicio de sesión único pueden llevarte al sitio web de tu organización o a un proveedor de identidad. Comprueba la dirección antes de continuar. Zulip gestiona sus páginas de ayuda y recibe los comentarios que le envíes por correo.
 
 Enlaces, llamadas y contenido multimedia
 

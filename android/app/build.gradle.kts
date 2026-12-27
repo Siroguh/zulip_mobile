@@ -108,6 +108,7 @@ class LicenseReport {
         val byText = existing.associateBy({ it.readText() }, { it.name })
         val used = existing.mapTo(sortedSetOf(String.CASE_INSENSITIVE_ORDER)) { it.name }
         check(used.add("Components.txt")) { "Components.txt is generated" }
+        check(used.add("Zurill.txt")) { "Zurill.txt is generated from LICENSE" }
         check(output.deleteRecursively() && output.mkdirs())
         val references = licenses.keys.associateWith { sortedSetOf<String>() }
         for ((text, sources) in notices) {
@@ -155,29 +156,30 @@ abstract class LicenseAssets : DefaultTask() {
 abstract class LegalAssets : DefaultTask() {
     @get:InputFile abstract val generator: RegularFileProperty
     @get:InputDirectory abstract val documents: DirectoryProperty
-    @get:Optional @get:InputFile abstract val publisher: RegularFileProperty
+    @get:InputFile abstract val license: RegularFileProperty
     @get:OutputDirectory abstract val output: DirectoryProperty
     @get:Inject abstract val runner: ExecOperations
+
+    init {
+        // Gradle tracks changes to known outputs but ignores added files in an output directory.
+        outputs.upToDateWhen { output.get().asFile.walkTopDown().count { it.isFile } == 9 }
+    }
 
     @TaskAction fun generate() {
         val directory = output.get().asFile
         check(directory.deleteRecursively())
         runner.exec {
             workingDir(documents.get().asFile.parentFile)
-            commandLine(File(System.getProperty("java.home"), "bin/java"), generator.get().asFile, "--generate", directory)
-            publisher.orNull?.let { args(it.asFile) }
+            commandLine(File(System.getProperty("java.home"), "bin/java"), generator.get().asFile, "--generate-legal", directory)
         }
     }
 }
 
 androidComponents.onVariants { variant ->
     val legal = tasks.register<LegalAssets>("${variant.name}LegalAssets") {
-        generator.set(rootProject.layout.projectDirectory.file("scripts/CheckPublisher.java"))
+        generator.set(rootProject.layout.projectDirectory.file("scripts/CheckRelease.java"))
         documents.set(rootProject.layout.projectDirectory.dir("legal"))
-        if (variant.buildType == "release") providers.gradleProperty("zurillPublisher").orNull?.let {
-            require(File(it).isAbsolute) { "Use an absolute path for zurillPublisher" }
-            publisher.fileValue(File(it))
-        }
+        license.set(rootProject.layout.projectDirectory.file("../LICENSE"))
     }
     requireNotNull(variant.sources.assets).addGeneratedSourceDirectory(legal, LegalAssets::output)
 
@@ -209,8 +211,8 @@ android {
         applicationId = "chat.zurill.android"
         minSdk = 33
         targetSdk = 37
-        versionCode = 22
-        versionName = "0.1.21"
+        versionCode = 23
+        versionName = "0.1.22"
     }
 
     // Keep the universal APK under Tangled's 50 MiB artifact limit.

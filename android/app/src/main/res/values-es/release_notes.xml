@@ -6,6 +6,11 @@
     <string name="zulip_version">Zulip %1$s</string>
     <string name="release_notes">Notas de la versión</string>
 
+    <string name="release_0122_license">Puedes descargar Zurill gratis. Consulta el texto íntegro de la licencia PolyForm Noncommercial 1.0.0 y el anexo vinculante de Zurill sin conexión en Términos y privacidad → Licencias y avisos → Zurill.</string>
+    <string name="release_0122_companies">El uso interno de Zurill es gratuito para las empresas con menos de 10 empleados. Las empresas con 10 o más empleados deben adquirir una licencia aparte antes de cualquier uso empresarial, aunque solo lo use una persona.</string>
+    <string name="release_0122_sharing">La licencia prohíbe monetizar Zurill o sus obras derivadas, lo que incluye la venta y la prestación de servicios de pago. Conservas todos los derechos que te otorgan las licencias de terceros.</string>
+    <string name="release_0122_writer">Para usar OpenCode, introduce una sola vez tu nombre de usuario de Linux en el servidor remoto, aunque ya lo hayas vinculado. Comprueba el directorio de trabajo antes de guardar.</string>
+
     <string name="release_0121_alerts">Se ha corregido un problema en Zulip 13.5 que podía impedir la conexión de los avisos directos. Las comprobaciones en segundo plano también podían fallar si «Incluir temas seguidos y canales» estaba desactivado.</string>
     <string name="release_0121_channels">En servidores más antiguos, Zurill vuelve a comprobar si algún canal archivado ya tiene el nombre que has elegido para un canal nuevo.</string>
 

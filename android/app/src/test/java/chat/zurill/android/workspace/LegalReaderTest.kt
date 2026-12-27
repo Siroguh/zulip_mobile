@@ -10,6 +10,13 @@ class LegalReaderTest {
         assertEquals(listOf("LazySodium-5.2.0.zip", "PublicSuffixList-5.5.1.zip"), legalSources)
     }
 
+    @Test fun `only the Zurill license comes before the alphabetical notices`() {
+        val names = listOf("Zurill-extra.txt", "Components.txt", "Zurill.txt", "alpha.txt")
+        val index = licenseIndex(names, "Componentes")
+        assertEquals(listOf("Zurill.txt", "alpha.txt", "Components.txt", "Zurill-extra.txt"), index)
+        assertEquals("Zurill", licenseLabel(index.first(), "Componentes"))
+    }
+
     @Test fun `index sorts by displayed name and opens the original filenames including additions`() {
         val names = listOf("new_library.txt", "Components.txt", "A-Z.txt", "a.txt", "LICENSE", "ignore.zip", "beta.txt")
         val index = licenseIndex(names, "Componentes")

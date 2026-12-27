@@ -1,11 +1,14 @@
 import java.io.File;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
@@ -17,6 +20,7 @@ import java.util.zip.ZipFile;
 
 /** Inspect the packaged files, including merged resources and all DEX splits. Requires only JDK 17. */
 class CheckRelease {
+    private static final String zurillLicense = "licenses/Zurill.txt";
     private static final String vendoredAssets = "licenses|sources|katex.*|pele.*";
     private static final List<String> forbidden = List.of(
         "demo.example.org", "demo-only", "Try Demo Workspace", "Northstar · Demo", "demo_drafts_hint",
@@ -82,6 +86,8 @@ class CheckRelease {
         }
 
         var reviewed = checkComponents(apk, repo, violations);
+        // The app license has its own byte check and cannot stand in for a dependency notice.
+        if (!reviewed.add("assets/" + zurillLicense)) violations.add("app license referenced in Components.txt");
         // Android transforms resources and unpacks emoji. Assets and TSVs should survive byte-for-byte.
         for (var file : hashes.entrySet()) {
             String path = file.getKey();
@@ -143,27 +149,73 @@ class CheckRelease {
         return documents;
     }
 
-    private static void checkLegal(ZipFile apk, List<String> violations) {
+    private static byte[] document(Path source) throws IOException {
+        if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Expected file: " + source);
+        byte[] bytes = Files.readAllBytes(source);
+        if (StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString().isBlank())
+            throw new IOException("Empty document: " + source);
+        return bytes;
+    }
+
+    private static Map<String, byte[]> legalAssets(Path repo) throws IOException {
+        var assets = new TreeMap<String, byte[]>();
+        assets.put(zurillLicense, document(repo.resolve("LICENSE")));
         for (String language : List.of("en", "es")) {
-            for (String document : List.of("privacy", "terms", "services", "sources")) {
-                var name = "assets/legal/" + language + "/" + document + ".txt";
-                var entry = apk.getEntry(name);
-                if (entry == null || entry.getSize() == 0) violations.add("missing " + name);
+            for (String section : List.of("privacy", "terms", "services", "sources")) {
+                String name = "legal/" + language + "/" + section + ".txt";
+                assets.put(name, document(repo.resolve("android").resolve(name)));
             }
+        }
+        return assets;
+    }
+
+    private static void generateLegal(Path repo, Path output) throws IOException {
+        var assets = legalAssets(repo);
+        // Gradle removes its previous output first. Never merge with an old asset tree.
+        Files.createDirectories(output.getParent());
+        Files.createDirectory(output);
+        for (var asset : assets.entrySet()) {
+            var file = output.resolve(asset.getKey());
+            Files.createDirectories(file.getParent());
+            Files.write(file, asset.getValue());
         }
     }
 
+    private static void checkLegal(ZipFile apk, Path repo, List<String> violations) throws IOException {
+        var assets = legalAssets(repo);
+        for (var entry : Collections.list(apk.entries())) {
+            String name = entry.getName();
+            if (entry.isDirectory() || !(name.startsWith("assets/legal/") || name.equals("assets/" + zurillLicense))) continue;
+            byte[] expected = assets.remove(name.substring("assets/".length()));
+            if (expected == null) violations.add("unreviewed or duplicate " + name);
+            else try (var input = apk.getInputStream(entry)) {
+                if (!Arrays.equals(expected, input.readNBytes(expected.length + 1))) violations.add("changed " + name);
+            }
+        }
+        for (String name : assets.keySet()) violations.add("missing assets/" + name);
+    }
+
     public static void main(String[] args) throws IOException, NoSuchAlgorithmException {
+        Path checkout = Path.of("..").toAbsolutePath().normalize();
         if (args.length == 1 && args[0].equals("--list-bundled")) {
-            inventory(bundled(Path.of("..").toAbsolutePath().normalize())).forEach(System.out::println);
+            inventory(bundled(checkout)).forEach(System.out::println);
+            return;
+        }
+        if (args.length == 2 && args[0].equals("--generate-legal")) {
+            generateLegal(checkout, Path.of(args[1]).toAbsolutePath());
             return;
         }
         var violations = new ArrayList<String>();
+        if (args.length == 2 && args[0].equals("--check-legal")) {
+            try (var apk = new ZipFile(args[1])) { checkLegal(apk, checkout, violations); }
+            if (!violations.isEmpty()) throw new IllegalStateException("Unexpected legal assets: " + violations);
+            return;
+        }
         try (var apk = new ZipFile(args[0]); var fixtures = Files.walk(Path.of(args[1]))) {
             var root = Path.of(args[1]);
             var repo = root.toAbsolutePath().normalize().getParent().getParent();
             checkBundled(apk, repo, violations);
-            checkLegal(apk, violations);
+            checkLegal(apk, repo, violations);
             fixtures.filter(Files::isRegularFile).map(root::relativize).map(path -> "assets/" + path)
                 .filter(name -> apk.getEntry(name) != null).forEach(violations::add);
             for (var entry : Collections.list(apk.entries())) {

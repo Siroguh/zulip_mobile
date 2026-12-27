@@ -13,7 +13,7 @@ if [[ ${1:-} == --apk-only ]]; then
     shift
     ./gradlew :app:assembleRelease --exclude-task :app:lintVitalRelease "$@"
 else
-    bash scripts/test-publisher.sh
+    bash scripts/test-legal.sh
     scripts/check.sh :app:assembleRelease "$@"
 fi
 java scripts/CheckRelease.java app/build/outputs/apk/release/app-release-unsigned.apk ../shared/fixtures

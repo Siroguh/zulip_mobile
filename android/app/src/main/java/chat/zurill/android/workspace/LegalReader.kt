@@ -47,7 +47,8 @@ internal fun licenseLabel(file: String, components: String) = if (file == "Compo
 
 internal fun licenseIndex(files: List<String>, components: String): List<String> = files
     .filter { it.endsWith(".txt") && it.length > 4 }
-    .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { licenseLabel(it, components) })
+    .sortedWith(compareBy<String> { it != "Zurill.txt" }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { licenseLabel(it, components) })
 
 // Keep paragraph boundaries for accessibility and bound the layout of unusually long paragraphs.
 // Retain the original separators for Copy all, even if most of the document isn't composed.

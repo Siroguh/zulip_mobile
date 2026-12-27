@@ -23,6 +23,8 @@ internal data class ZurillRelease(val version: String, val changes: List<Int>, @
 
 // Newest first, including notes prepared before a version bump.
 private val releases = listOf(
+    ZurillRelease("0.1.22", listOf(R.string.release_0122_license, R.string.release_0122_companies,
+        R.string.release_0122_sharing, R.string.release_0122_writer)),
     ZurillRelease("0.1.21", listOf(R.string.release_0121_alerts, R.string.release_0121_channels)),
     ZurillRelease("0.1.20", listOf(R.string.release_0120_reconnect, R.string.release_0120_checks, R.string.release_0120_retry,
         R.string.release_0120_view_pins)),

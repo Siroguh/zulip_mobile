@@ -1,16 +1,16 @@
+# Include changes to the root LICENSE as well as android/legal/ and shared inputs.
 when:
-  - event: push
-    branch: main
-  - event: pull_request
+  - event: ["push", "pull_request"]
     branch: main
 
 engine: microvm
 image: nixos
 dependencies:
   - jdk17
+  - diffutils
 
 steps:
-  - name: Verify the offline publisher disclosures with synthetic data
-    command: bash android/scripts/test-publisher.sh
+  - name: Verify offline legal documents and the Zurill license
+    command: bash android/scripts/test-legal.sh
   - name: Test workspace and Zulip protocol
     command: android/gradlew -p android --configure-on-demand --no-daemon :core:test :server:test

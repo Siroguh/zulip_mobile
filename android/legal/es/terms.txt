@@ -1,8 +1,24 @@
-Qué compras
+Uso gratuito de Zurill
 
-Zurill es una aplicación independiente de Android para conectarte a servidores de Zulip. Pagas una sola vez al vendedor o a través de la tienda. No hay suscripción a Zurill, renovación automática ni activación de licencia dentro de la aplicación. La compra cubre la aplicación. El alojamiento, los datos móviles y los servicios opcionales, como la IA o las llamadas, pueden tener un coste aparte.
+Zurill es una aplicación independiente de Android para conectarte a servidores de Zulip. El uso personal y el uso sin fines comerciales son gratuitos, con las condiciones para empresas que se indican a continuación. El alojamiento, los datos móviles y los servicios opcionales, como la IA o las llamadas, pueden tener un coste aparte.
 
-Antes de hacer un pedido con obligación de pago, comprueba quién te vende la aplicación, el precio total con los impuestos aplicables, el medio de pago, cuándo y cómo recibirás la descarga y las condiciones de la tienda sobre dispositivos y nuevas descargas. Corrige cualquier error antes de confirmar el pago. Conserva la confirmación del pedido y las condiciones de compra. Si la tienda vende en nombre propio, es la parte vendedora de esa operación.
+Este es un resumen. La licencia de Zurill combina PolyForm Noncommercial 1.0.0 con un anexo obligatorio de Zurill. Ambos se aplican conjuntamente y, en caso de conflicto, prevalece el anexo. Consulta el texto íntegro en «Licencias y avisos» → Zurill.
+
+Uso empresarial
+
+El umbral de empleados solo se aplica a empresas con ánimo de lucro. Las demás organizaciones que cumplan los requisitos conservan los permisos que PolyForm concede a las organizaciones no comerciales. Las empresas con menos de 10 empleados pueden usar y modificar Zurill gratis para sus actividades internas habituales.
+
+Las empresas con 10 o más empleados deben adquirir una licencia independiente por escrito a través de hugo@villarroya.org antes de que la empresa o alguien en su nombre use Zurill o una obra derivada. Esto incluye el uso interno y el uso sin fines comerciales, aunque solo lo use un empleado o contratista.
+
+Se cuentan todos los empleados de la empresa en todo el mundo, tanto a jornada completa como a tiempo parcial. Si la empresa alcanza los 10 empleados, debe obtener la licencia antes de seguir usando Zurill. Tu uso personal ajeno a la empresa sigue siendo gratuito.
+
+Cómo modificar y compartir Zurill
+
+Para los fines permitidos, puedes usar, copiar, modificar y redistribuir Zurill y sus obras derivadas en todo el mundo, como código fuente o en formato binario. Distribúyelos gratis bajo las mismas condiciones. Incluye el anexo y el texto de PolyForm íntegros con cada copia, aunque sea parcial. Conserva los avisos obligatorios y los de cambios anteriores y describe claramente tus cambios. No se conceden derechos sobre marcas. No presentes versiones modificadas como oficiales ni des a entender que cuentan con el respaldo de terceros sin su autorización.
+
+Nadie puede distribuir Zurill o sus obras derivadas con fines comerciales ni monetizarlos, sea cual sea el tamaño de la empresa. Esto incluye cobrar por las copias o el acceso, incluir el programa en un paquete de pago, ofrecerlo como servicio comercial u obtener ingresos por publicidad en él. Toda excepción requiere autorización expresa en una licencia independiente por escrito.
+
+El código, las fuentes tipográficas, los gráficos y los datos de terceros se rigen por sus propias licencias, que prevalecen para el material que cubren. Consulta «Licencias y avisos» y «Código fuente» para ver las condiciones y obtener los archivos disponibles bajo la Mozilla Public License 2.0.
 
 Compatibilidad y uso
 
@@ -10,34 +26,6 @@ Necesitas Android 13 o posterior. Para conectarte necesitas acceso a internet y 
 
 Usa solo cuentas y contenidos para los que tengas autorización. Respeta las normas de tu organización, sobre todo al exportar conversaciones o enviar archivos a servicios externos. Revisa los destinatarios y el contenido generado antes de enviarlo. Conservas tus derechos sobre tus contenidos.
 
-Tu licencia
+Garantías y responsabilidad
 
-Con la compra, el titular de los derechos de autor te concede una licencia no exclusiva para instalar y usar los componentes originales de Zurill en dispositivos compatibles bajo tu control, dentro de los límites del pedido. No hay cuotas periódicas. El titular conserva sus derechos. Salvo que la ley u otra licencia lo permitan, no puedes redistribuir, revender, sublicenciar o modificar esos componentes ni aplicarles ingeniería inversa. Se respetan tus derechos legales, entre ellos los de hacer las copias de seguridad necesarias, estudiar el programa y lograr la interoperabilidad.
-
-El código, las fuentes tipográficas, los gráficos y los datos de terceros se rigen por sus propias licencias, que prevalecen para el material que cubren. Consulta «Licencias y avisos» y «Código fuente» para ver las condiciones y obtener los archivos disponibles bajo la Mozilla Public License 2.0.
-
-Asistencia, actualizaciones y garantía legal
-
-Para solicitar asistencia sobre la aplicación o presentar una reclamación, usa los datos de contacto indicados arriba. Para problemas de facturación o descarga, dirígete al vendedor que figure en el justificante. Incluye la referencia del pedido si procede. Evita enviar contraseñas, claves o conversaciones privadas.
-
-El vendedor responde del suministro y de la conformidad de la aplicación según la legislación aplicable. Debe informarte de las actualizaciones necesarias, incluidas las de seguridad, y facilitártelas durante el plazo legalmente exigible. Instálalas cuanto antes. La compra incluye las funciones adicionales y la asistencia continuada previstas en la oferta o exigidas por ley.
-
-Si no recibes la aplicación o esta no se ajusta a lo acordado, puedes exigir al vendedor que la suministre o que la ponga en conformidad sin coste. Cuando se cumplan los requisitos legales, puedes solicitar una rebaja del precio o resolver el contrato y obtener el reembolso. La política de devoluciones de la tienda puede ofrecerte otras opciones.
-
-Desistimiento en compras por internet
-
-En España y en el resto de la UE, si compras como consumidor, por regla general dispones de 14 días naturales desde la celebración del contrato para desistir de la compra de una descarga digital sin justificar tu decisión. El plazo puede ampliarse si faltaba información obligatoria.
-
-Para el contenido digital de pago sin soporte material, la excepción del artículo 103.m) del texto refundido de la Ley General para la Defensa de los Consumidores y Usuarios (Real Decreto Legislativo 1/2007) exige que se cumplan todos estos requisitos:
-
-• Antes de que comience el suministro, das tu consentimiento expreso durante la compra, mediante una acción afirmativa separada, para que se inicie dentro del plazo de desistimiento.
-• Reconoces expresamente que perderás el derecho de desistimiento cuando comience el suministro.
-• El vendedor te facilita la confirmación del contrato exigida por ley, con tu consentimiento y reconocimiento, en un soporte duradero como el correo electrónico, y el suministro ha comenzado.
-
-La mera aceptación de estos términos no supone renunciar a ese derecho. El desistimiento es independiente de tus derechos si la aplicación es defectuosa.
-
-Para desistir, comunica al vendedor tu decisión de forma inequívoca antes de que venza el plazo, por ejemplo, por correo electrónico o postal. Identifícate e indica el pedido. Puedes usar el modelo de formulario facilitado durante la compra o la función de desistimiento en línea cuando esté disponible. Conserva el justificante de envío. En la UE, si el desistimiento es válido, el vendedor debe reembolsarte el pago sin demora indebida y en un máximo de 14 días desde que se le informe, por el mismo medio de pago salvo que aceptes expresamente otro y sin coste para ti.
-
-Responsabilidad y reclamaciones
-
-Cada proveedor externo controla su servicio. Los cambios o interrupciones pueden afectar a Zurill. La responsabilidad por daños se rige por la legislación aplicable. Estos términos no excluyen ni limitan la responsabilidad cuando la ley lo prohíbe. Conservas tus derechos irrenunciables como consumidor y puedes acudir a las autoridades de consumo o a los tribunales competentes, incluidos los de tu domicilio cuando la ley lo permita.
+Cada proveedor externo controla su servicio. Los cambios o interrupciones pueden afectar a Zurill. En la medida en que la ley lo permita, quien concede la licencia ofrece Zurill tal cual, sin garantías ni responsabilidad por los daños derivados de su uso. Conservas todos los derechos y vías de reclamación que la ley protege, incluidos los derechos irrenunciables de los consumidores y los de hacer las copias de seguridad necesarias, estudiar el programa y lograr la interoperabilidad.

@@ -1,6 +1,6 @@
 Cómo guardar el código fuente sin conexión
 
-Usa los botones de este lector para guardar cada archivo ZIP en la ubicación que elijas. Ambos se incluyen en la aplicación sin coste adicional. También puedes abrir el APK de Zurill como archivo ZIP y extraerlos de assets/sources/. Las direcciones web que figuran a continuación identifican las fuentes originales. No necesitas visitarlas para obtener los archivos.
+Usa los botones de este lector para guardar cada archivo ZIP en la ubicación que elijas. Ambos se incluyen gratis en la aplicación. También puedes abrir el APK de Zurill como archivo ZIP y extraerlos de assets/sources/. Las direcciones web que figuran a continuación identifican las fuentes originales. No necesitas visitarlas para obtener los archivos.
 
 LazySodium-5.2.0.zip
 
@@ -19,7 +19,7 @@ https://github.com/publicsuffix/list/blob/bf32ba1ae6228a185ebf297d636f1c6541149c
 
 Tus derechos según la Mozilla Public License 2.0
 
-Los archivos fuente de LazySodium y la lista Public Suffix List se rigen por la MPL 2.0. Puedes usar, copiar, modificar y redistribuir el material cubierto conforme a esa licencia. Las condiciones de compra de Zurill no limitan esos derechos.
+Los archivos fuente de LazySodium y la lista Public Suffix List se rigen por la MPL 2.0. Puedes usar, copiar, modificar y redistribuir el material cubierto conforme a esa licencia. La licencia de Zurill que figura en «Licencias y avisos» → Zurill.txt no limita esos derechos.
 
 Si distribuyes archivos fuente cubiertos por la licencia, incluidos los que modifiques, debes mantenerlos bajo la MPL 2.0, conservar los avisos obligatorios e indicar a los destinatarios cómo obtener la licencia. Si distribuyes un ejecutable que incluya material cubierto, debes poner a disposición de los destinatarios el código fuente correspondiente de ese material, incluidas tus modificaciones, e indicarles cómo obtenerlo. Otros archivos independientes de una obra más amplia pueden tener licencias distintas.
 
