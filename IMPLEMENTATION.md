@@ -13,7 +13,7 @@
 - [x] Remove personal workspace paths from the writer and bind each connection to its dedicated remote workspace.
 - [x] Update Android release guidance and bilingual notes for 0.1.22.
 - [x] Verify the free license, private data removal and Android upgrade on the Pixel 8 Android 15 emulator.
-- [-] Publish and verify the signed Android 0.1.22 APK and checksum in the private repository.
+- [x] Publish the signed Android 0.1.22 APK and checksum in the private repository and verify both downloads byte for byte.
 - [x] Include the required notification_settings_null boolean whenever Android supplies Zulip client capabilities.
 - [x] Document the Zulip 13.5 registration fix and prepare Android 0.1.21 release notes.
 - [x] Reproduce the 0.1.20 registration rejection and verify direct alerts after updating with strict Zulip 13.5 validation on the Pixel 8 Android 15 emulator.
